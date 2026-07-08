@@ -167,6 +167,7 @@ function newGame() {
   updateBadge();
   el("answerBox").style.display = "none";
   el("winBox").style.display = "none";
+  el("devPanel").style.display = "none";
   el("gameArea").style.display = "block";
 }
 
@@ -211,7 +212,22 @@ function pick(i) {
     (stealMode ? "Çalma girişimi — bu karede daha önce kullanılmamış yeni bir isim gerekiyor. Şart: " : "Kare şartı: ") + descOf(i);
   el("feedback").style.display = "none";
   el("answerBox").style.display = "block";
+  renderDevList(i);
   const g = el("guess"); g.value = ""; g.focus();
+}
+
+// Geliştirme yardımcısı: tıklanan kare için geçerli oyuncu listesi
+function renderDevList(i) {
+  const r = Math.floor(i / 4), c = i % 4;
+  const list = cellPlayers(r, c).slice().sort((a, b) => a.n.localeCompare(b.n, "tr"));
+  el("devCellName").textContent = descOf(i);
+  el("devCount").textContent = list.length + " geçerli oyuncu";
+  el("devList").innerHTML = list.map(p => {
+    const key = p.id || norm(p.n);
+    const used = cellUsed[i].has(key) ? " devUsed" : "";
+    return `<span class="devP${used}">${p.n.replace(/</g, "&lt;")}</span>`;
+  }).join("");
+  el("devPanel").style.display = "block";
 }
 
 function cancelPick() {

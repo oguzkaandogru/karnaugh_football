@@ -124,3 +124,15 @@ footer { display: flex; align-items: center; justify-content: space-between; gap
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* Geliştirici paneli */
+.devPanel summary { color: var(--muted); }
+.devList { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.devP {
+  font-size: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+.devP.devUsed { text-decoration: line-through; opacity: 0.5; }
