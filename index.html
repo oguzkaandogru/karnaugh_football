@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>K-Maç — Karnaugh XOX</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header>
+  <h1>K-Maç</h1>
+  <p class="tag">3 kriterin kesişimi · Karnaugh haritası düzeninde futbol XOX</p>
+</header>
+
+<!-- İlk kurulum: Wikidata'dan veri indirme -->
+<section id="setup" class="panel">
+  <h2>Veri kurulumu</h2>
+  <p>Oyun, oyuncu verisini doğrudan <strong>Wikidata</strong>'dan çeker: 6 ligden 35 kulübün
+     tüm kadro geçmişi, milliyetler ve kariyer tarihleri. Kupalar, kariyer dönemleriyle
+     şampiyonluk tablolarının kesişiminden hesaplanır. İndirme birkaç dakika sürer ve
+     tarayıcınıza kaydedilir — bir daha gerekmez.</p>
+  <button id="btnFetch" class="primary" onclick="downloadData()">Veriyi Wikidata'dan indir</button>
+  <div id="progressWrap" style="display:none">
+    <div class="progress"><div id="progressBar"></div></div>
+    <p id="progressText" class="muted"></p>
+  </div>
+</section>
+
+<!-- Oyun alanı -->
+<section id="gameArea" style="display:none">
+  <div class="topRow">
+    <div id="turnBadge" class="badge bx">Sıra: X</div>
+    <div class="btns">
+      <button onclick="passTurn()">Pas geç</button>
+      <button onclick="newGame()">Yeni oyun</button>
+    </div>
+  </div>
+
+  <div class="opts">
+    <label><input type="checkbox" id="optSteal" checked onchange="newGame()"> Çalma (steal) açık</label>
+    <label><input type="checkbox" id="optUnique" onchange="newGame()"> Her oyuncu adı oyunda 1 kez</label>
+  </div>
+
+  <p id="genError" class="error" style="display:none">
+    Uygun kriter kombinasyonu üretilemedi — "Yeni oyun"u tekrar deneyin veya
+    config.js'te <code>minAnswersPerCell</code> değerini düşürün.
+  </p>
+
+  <div class="gridWrap">
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <div id="answerBox" class="panel" style="display:none">
+    <p id="cellDesc" class="muted"></p>
+    <div class="inputRow">
+      <input id="guess" type="text" placeholder="Futbolcu adı (soyad yeterli)">
+      <button class="primary" onclick="submitGuess()">Onayla</button>
+      <button onclick="cancelPick()">Vazgeç</button>
+    </div>
+    <p id="feedback" class="error" style="display:none"></p>
+  </div>
+
+  <div id="winBox" class="panel" style="display:none">
+    <p id="winText" class="winTitle"></p>
+    <p id="winSub" class="muted"></p>
+  </div>
+
+  <details class="rules">
+    <summary>Nasıl oynanır?</summary>
+    <ul>
+      <li>Her kare, üç kriterin kesişimidir: satır kriteri + sütundaki iki kriter.</li>
+      <li>Kareyi almak için üç şartı da sağlayan bir futbolcu yazın. Yanlışta sıra rakibe geçer.</li>
+      <li>Kazanmak için geçerli bir K-Map grubu oluşturun: tam satır (1×4) veya 2×2 blok.
+          En sol ve en sağ sütun komşudur (sarmal bitişiklik) — kenarlardan da 2×2 olur.</li>
+      <li>Çalma açıksa rakibin karesini, aynı şartları sağlayan <em>o karede hiç kullanılmamış</em>
+          farklı bir isimle alabilirsiniz.</li>
+    </ul>
+  </details>
+
+  <footer>
+    <span id="dataInfo" class="muted"></span>
+    <button class="linkBtn" onclick="refreshData()">Veriyi yenile</button>
+  </footer>
+</section>
+
+<script src="js/config.js"></script>
+<script src="js/wikidata.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
