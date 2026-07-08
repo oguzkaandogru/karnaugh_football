@@ -308,8 +308,10 @@ function activateData(data) {
   DATA = data;
   computeNatPool();
   el("setup").style.display = "none";
+  const skipNote = data.skipped?.length ? ` · atlanan kulüpler: ${data.skipped.join(", ")}` : "";
   el("dataInfo").textContent =
-    `${DATA.players.length} oyuncu · ${new Date(DATA.built).toLocaleDateString("tr-TR")} tarihli Wikidata verisi`;
+    `${DATA.players.length} oyuncu · ${new Date(DATA.built).toLocaleDateString("tr-TR")} tarihli Wikidata verisi${skipNote}`;
+  el("btnExport").style.display = "inline";
   newGame();
 }
 
@@ -341,8 +343,17 @@ function refreshData() {
   el("setup").style.display = "block";
 }
 
-window.addEventListener("DOMContentLoaded", () => {
+window.addEventListener("DOMContentLoaded", async () => {
   el("guess")?.addEventListener("keydown", e => { if (e.key === "Enter") submitGuess(); });
+  // 1) Repoda players.json varsa onu kullan (ziyaretçi indirme yapmaz)
+  try {
+    const r = await fetch("players.json");
+    if (r.ok) {
+      const data = await r.json();
+      if (data.players?.length) { activateData(data); return; }
+    }
+  } catch { /* yoksa devam */ }
+  // 2) Daha önce indirilmiş yerel önbellek
   const cached = loadCache();
   if (cached && cached.players?.length) activateData(cached);
 });

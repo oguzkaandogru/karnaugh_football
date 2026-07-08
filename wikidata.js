@@ -19,14 +19,28 @@ async function wdSearch(term) {
   return j.search || [];
 }
 
+async function askIsFootballClub(qid) {
+  const q = `ASK { wd:${qid} wdt:P31/wdt:P279* wd:Q476028 }`; // Q476028 = futbol kulübü
+  const r = await fetch(`${SPARQL}?query=${encodeURIComponent(q)}&format=json`, {
+    headers: { Accept: "application/sparql-results+json" },
+  });
+  if (!r.ok) return false;
+  return (await r.json()).boolean === true;
+}
+
 async function resolveClubQid(club) {
   const results = await wdSearch(club.search);
-  // Açıklamasında futbol kulübü geçen ilk sonucu tercih et
-  const hit =
-    results.find(x => /football club|association football/i.test(x.description || "")) ||
-    results[0];
-  if (!hit) throw new Error(`Kulüp bulunamadı: ${club.name}`);
-  return hit.id;
+  if (!results.length) throw new Error(`Arama sonucu yok: ${club.name}`);
+  // Önce açıklaması futbol kulübü olanları dene, sonra kalanları —
+  // her adayı SPARQL ile "gerçekten futbol kulübü mü" diye doğrula
+  const ordered = [
+    ...results.filter(x => /football/i.test(x.description || "")),
+    ...results.filter(x => !/football/i.test(x.description || "")),
+  ];
+  for (const cand of ordered) {
+    if (await askIsFootballClub(cand.id)) return cand.id;
+  }
+  throw new Error(`Futbol kulübü doğrulanamadı: ${club.name}`);
 }
 
 async function resolveTournamentQid(t) {
@@ -88,33 +102,39 @@ async function buildDataset(onProgress) {
   let step = 0;
   const tick = msg => onProgress(++step / totalSteps, msg);
 
-  // 1) Kulüp kadroları
+  // 1) Kulüp kadroları — bir kulüp başarısız olursa atla, durma
+  const skipped = [];
   for (const key of clubKeys) {
     const club = CLUBS[key];
     tick(`${club.name} kadrosu çekiliyor…`);
-    const qid = await resolveClubQid(club);
-    const rows = await sparql(squadQuery(qid));
-    for (const row of rows) {
-      const pid = row.p.value.split("/").pop();
-      const sY = yearOf(row.start?.value);
-      const eY = yearOf(row.end?.value);
-      // Çok eski dönemleri ele
-      if (eY !== null && eY < SETTINGS.minYear) continue;
-      if (sY !== null && eY === null && sY < SETTINGS.minYear - 25) continue;
-      let pl = players.get(pid);
-      if (!pl) {
-        pl = {
-          id: pid,
-          n: row.pLabel?.value || pid,
-          nat: row.nat ? row.nat.value.split("/").pop() : null,
-          natL: row.natLabel?.value || null,
-          clubs: {},
-          t: new Set(),
-        };
-        players.set(pid, pl);
+    try {
+      const qid = await resolveClubQid(club);
+      const rows = await sparql(squadQuery(qid));
+      for (const row of rows) {
+        const pid = row.p.value.split("/").pop();
+        const sY = yearOf(row.start?.value);
+        const eY = yearOf(row.end?.value);
+        // Çok eski dönemleri ele
+        if (eY !== null && eY < SETTINGS.minYear) continue;
+        if (sY !== null && eY === null && sY < SETTINGS.minYear - 25) continue;
+        let pl = players.get(pid);
+        if (!pl) {
+          pl = {
+            id: pid,
+            n: row.pLabel?.value || pid,
+            nat: row.nat ? row.nat.value.split("/").pop() : null,
+            natL: row.natLabel?.value || null,
+            clubs: {},
+            t: new Set(),
+          };
+          players.set(pid, pl);
+        }
+        if (!pl.clubs[key]) pl.clubs[key] = [];
+        pl.clubs[key].push([sY, eY]);
       }
-      if (!pl.clubs[key]) pl.clubs[key] = [];
-      pl.clubs[key].push([sY, eY]);
+    } catch (err) {
+      console.warn("Kulüp atlandı:", club.name, err);
+      skipped.push(club.name);
     }
     await new Promise(res => setTimeout(res, 250)); // endpoint'e nazik davran
   }
@@ -161,9 +181,21 @@ async function buildDataset(onProgress) {
   for (const pl of players.values()) {
     const clubs = Object.keys(pl.clubs);
     const leagues = [...new Set(clubs.map(c => CLUBS[c].league))];
-    list.push({ n: pl.n, nat: pl.nat, natL: pl.natL, c: clubs, l: leagues, t: [...pl.t] });
+    list.push({ id: pl.id, n: pl.n, nat: pl.nat, natL: pl.natL, c: clubs, l: leagues, t: [...pl.t] });
   }
-  return { built: new Date().toISOString(), players: list };
+  return { built: new Date().toISOString(), skipped, players: list };
+}
+
+// Veriyi dosya olarak dışa aktar — repoya players.json olarak eklerseniz
+// ziyaretçilerin indirme yapması gerekmez
+function exportData() {
+  if (!DATA) return;
+  const blob = new Blob([JSON.stringify(DATA)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "players.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
 function loadCache() {

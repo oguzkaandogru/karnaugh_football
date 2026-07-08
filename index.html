@@ -82,7 +82,10 @@
 
   <footer>
     <span id="dataInfo" class="muted"></span>
-    <button class="linkBtn" onclick="refreshData()">Veriyi yenile</button>
+    <span>
+      <button id="btnExport" class="linkBtn" style="display:none" onclick="exportData()">players.json indir</button>
+      <button class="linkBtn" onclick="refreshData()">Veriyi yenile</button>
+    </span>
   </footer>
 </section>
 
