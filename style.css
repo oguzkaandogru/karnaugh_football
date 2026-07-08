@@ -136,3 +136,16 @@ footer { display: flex; align-items: center; justify-content: space-between; gap
   padding: 3px 8px;
 }
 .devP.devUsed { text-decoration: line-through; opacity: 0.5; }
+
+/* Oyun kodu satırı */
+.codeRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.codeRow input {
+  font: 400 12px "JetBrains Mono", monospace;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+#gameCode { width: 260px; color: var(--muted); }
+#codeIn { width: 200px; }
+.codeRow button { font-size: 12px; padding: 6px 12px; }

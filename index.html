@@ -44,6 +44,15 @@
     <label><input type="checkbox" id="optUnique" onchange="newGame()"> Her oyuncu adı oyunda 1 kez</label>
   </div>
 
+  <div class="codeRow">
+    <span class="muted">Oyun kodu:</span>
+    <input id="gameCode" readonly title="Bu oyunun kodu">
+    <button onclick="copyCode()">Linki kopyala</button>
+    <input id="codeIn" placeholder="Kod yapıştır…">
+    <button onclick="loadCodeFromInput()">Yükle</button>
+  </div>
+  <p id="codeMsg" class="muted" style="display:none"></p>
+
   <p id="genError" class="error" style="display:none">
     Uygun kriter kombinasyonu üretilemedi — "Yeni oyun"u tekrar deneyin veya
     config.js'te <code>minAnswersPerCell</code> değerini düşürün.

@@ -19,28 +19,39 @@ async function wdSearch(term) {
   return j.search || [];
 }
 
+let WD_WARNINGS = [];
+
+// true / false / null(bilinemedi — ör. hız sınırı)
 async function askIsFootballClub(qid) {
-  const q = `ASK { wd:${qid} wdt:P31/wdt:P279* wd:Q476028 }`; // Q476028 = futbol kulübü
-  const r = await fetch(`${SPARQL}?query=${encodeURIComponent(q)}&format=json`, {
-    headers: { Accept: "application/sparql-results+json" },
-  });
-  if (!r.ok) return false;
-  return (await r.json()).boolean === true;
+  const q = `ASK { VALUES ?t { wd:Q476028 wd:Q15944511 } wd:${qid} wdt:P31/wdt:P279* ?t }`;
+  try {
+    const r = await fetch(`${SPARQL}?query=${encodeURIComponent(q)}&format=json`, {
+      headers: { Accept: "application/sparql-results+json" },
+    });
+    if (!r.ok) return null;
+    return (await r.json()).boolean === true;
+  } catch { return null; }
 }
 
 async function resolveClubQid(club) {
   const results = await wdSearch(club.search);
   if (!results.length) throw new Error(`Arama sonucu yok: ${club.name}`);
-  // Önce açıklaması futbol kulübü olanları dene, sonra kalanları —
-  // her adayı SPARQL ile "gerçekten futbol kulübü mü" diye doğrula
   const ordered = [
     ...results.filter(x => /football/i.test(x.description || "")),
     ...results.filter(x => !/football/i.test(x.description || "")),
   ];
+  let firstUnknown = null;
   for (const cand of ordered) {
-    if (await askIsFootballClub(cand.id)) return cand.id;
+    const ok = await askIsFootballClub(cand.id);
+    if (ok === true) return cand.id;
+    if (ok === null && !firstUnknown) firstUnknown = cand;
+    await new Promise(res => setTimeout(res, 200));
   }
-  throw new Error(`Futbol kulübü doğrulanamadı: ${club.name}`);
+  // Doğrulama başarısızsa reddetme; en makul adayı al ve uyarı düş
+  const fallback =
+    ordered.find(x => /football/i.test(x.description || "")) || firstUnknown || ordered[0];
+  WD_WARNINGS.push(`${club.name} → ${fallback.id} (doğrulanamadı, kontrol edin)`);
+  return fallback.id;
 }
 
 async function resolveTournamentQid(t) {
@@ -52,11 +63,17 @@ async function resolveTournamentQid(t) {
   return hit.id;
 }
 
-async function sparql(query) {
+async function sparql(query, retry = 1) {
   const r = await fetch(`${SPARQL}?query=${encodeURIComponent(query)}&format=json`, {
     headers: { Accept: "application/sparql-results+json" },
   });
-  if (!r.ok) throw new Error(`SPARQL hatası: ${r.status}`);
+  if (!r.ok) {
+    if ((r.status === 429 || r.status >= 500) && retry > 0) {
+      await new Promise(res => setTimeout(res, 3000));
+      return sparql(query, retry - 1);
+    }
+    throw new Error(`SPARQL hatası: ${r.status}`);
+  }
   const j = await r.json();
   return j.results.bindings;
 }
@@ -96,6 +113,7 @@ function stintCoversSeason(s, e, seasonEnd) {
 }
 
 async function buildDataset(onProgress) {
+  WD_WARNINGS = [];
   const clubKeys = Object.keys(CLUBS);
   const players = new Map(); // qid → player obj
   const totalSteps = clubKeys.length + INTL.length + 1;
@@ -183,7 +201,7 @@ async function buildDataset(onProgress) {
     const leagues = [...new Set(clubs.map(c => CLUBS[c].league))];
     list.push({ id: pl.id, n: pl.n, nat: pl.nat, natL: pl.natL, c: clubs, l: leagues, t: [...pl.t] });
   }
-  return { built: new Date().toISOString(), skipped, players: list };
+  return { built: new Date().toISOString(), skipped, warnings: WD_WARNINGS, players: list };
 }
 
 // Veriyi dosya olarak dışa aktar — repoya players.json olarak eklerseniz

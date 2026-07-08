@@ -148,15 +148,77 @@ function findMatch(input, list) {
   return best;
 }
 
+// ---------- Oyun kodu (seed) ----------
+// Kod, kriterlerin kendisini taşır: "club:gs+fb.trophy:ucl+wc.nat:Q43+Q155"
+// Sıra: A(satır).B.C — veri değişse bile aynı kod aynı oyunu açar.
+function serializeGame() {
+  return axes.map(ax => `${ax.type}:${ax.vals.join("+")}`).join(".");
+}
+
+function parseGameCode(code) {
+  const parts = code.trim().split(".");
+  if (parts.length !== 3) throw new Error("Kod 3 eksenden oluşmalı.");
+  const inst = parts.map(p => {
+    const [type, valStr] = p.split(":");
+    const def = AXIS_DEFS[type];
+    if (!def) throw new Error(`Bilinmeyen eksen tipi: ${type}`);
+    const vals = (valStr || "").split("+");
+    if (vals.length !== 2 || vals[0] === vals[1]) throw new Error(`Geçersiz değerler: ${p}`);
+    for (const v of vals) {
+      const okVal =
+        (type === "club" && CLUBS[v]) ||
+        (type === "league" && LEAGUES[v]) ||
+        (type === "trophy" && TROPHY_LABELS[v]) ||
+        (type === "nat" && DATA.players.some(pl => pl.nat === v));
+      if (!okVal) throw new Error(`Tanınmayan değer: ${v}`);
+    }
+    return { type, vals, def };
+  });
+  if (inst.filter(a => a.type === "nat").length > 1) throw new Error("İki milliyet ekseni olamaz.");
+  return inst;
+}
+
+function loadCodeFromInput() {
+  const raw = el("codeIn").value;
+  if (!raw.trim()) return;
+  try {
+    const inst = parseGameCode(raw);
+    // Fizibilite: zayıf kareler varsa uyar ama yine de aç (kürasyon için)
+    let weakest = Infinity;
+    for (let r = 0; r < 2; r++)
+      for (let c = 0; c < 4; c++)
+        weakest = Math.min(weakest, cellPlayers(r, c, inst).length);
+    startGame(inst);
+    if (weakest === 0) showCodeMsg("Uyarı: bu kodda cevabı OLMAYAN kare var!", true);
+    else if (weakest < SETTINGS.minAnswersPerCell)
+      showCodeMsg(`Uyarı: en dar karede yalnızca ${weakest} cevap var.`, true);
+    else showCodeMsg("Kod yüklendi.", false);
+  } catch (err) {
+    showCodeMsg("Kod okunamadı: " + err.message, true);
+  }
+}
+
+function showCodeMsg(t, isErr) {
+  const m = el("codeMsg");
+  m.textContent = t;
+  m.className = isErr ? "error" : "muted";
+  m.style.display = "block";
+  setTimeout(() => { m.style.display = "none"; }, 4000);
+}
+
+function copyCode() {
+  const url = location.origin + location.pathname + "?g=" + encodeURIComponent(serializeGame());
+  navigator.clipboard?.writeText(url).then(
+    () => showCodeMsg("Paylaşım linki kopyalandı.", false),
+    () => showCodeMsg(url, false)
+  );
+}
+
 // ---------- Oyun akışı ----------
 function el(id) { return document.getElementById(id); }
 
-function newGame() {
-  axes = generateCriteria();
-  if (!axes) {
-    el("genError").style.display = "block";
-    return;
-  }
+function startGame(inst) {
+  axes = inst;
   el("genError").style.display = "none";
   board = Array(8).fill(null);
   names = Array(8).fill("");
@@ -165,10 +227,20 @@ function newGame() {
   turn = "X"; over = false; selCell = null;
   buildGrid();
   updateBadge();
+  el("gameCode").value = serializeGame();
   el("answerBox").style.display = "none";
   el("winBox").style.display = "none";
   el("devPanel").style.display = "none";
   el("gameArea").style.display = "block";
+}
+
+function newGame() {
+  const inst = generateCriteria();
+  if (!inst) {
+    el("genError").style.display = "block";
+    return;
+  }
+  startGame(inst);
 }
 
 function buildGrid() {
@@ -324,10 +396,21 @@ function activateData(data) {
   DATA = data;
   computeNatPool();
   el("setup").style.display = "none";
-  const skipNote = data.skipped?.length ? ` · atlanan kulüpler: ${data.skipped.join(", ")}` : "";
+  const notes = [
+    ...(data.skipped?.length ? [`atlanan: ${data.skipped.join(", ")}`] : []),
+    ...(data.warnings?.length ? [`doğrulanamayan: ${data.warnings.join("; ")}`] : []),
+  ];
   el("dataInfo").textContent =
-    `${DATA.players.length} oyuncu · ${new Date(DATA.built).toLocaleDateString("tr-TR")} tarihli Wikidata verisi${skipNote}`;
+    `${DATA.players.length} oyuncu · ${new Date(DATA.built).toLocaleDateString("tr-TR")} tarihli Wikidata verisi` +
+    (notes.length ? " · " + notes.join(" · ") : "");
   el("btnExport").style.display = "inline";
+  // URL'de oyun kodu varsa onu aç
+  const urlCode = new URLSearchParams(location.search).get("g");
+  if (urlCode) {
+    el("codeIn").value = urlCode;
+    loadCodeFromInput();
+    if (axes) return;
+  }
   newGame();
 }
 
