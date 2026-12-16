@@ -318,6 +318,14 @@ const NAT_CANON = {
 };
 const canonNat = q => (q && NAT_CANON[q]) || q;
 
+// Latin harfli adlara karışmış Yunanca/Kiril benzer harfleri düzelt (ör. "Αrda Güler")
+const HOMO = { "Α":"A","Β":"B","Ε":"E","Ζ":"Z","Η":"H","Ι":"I","Κ":"K","Μ":"M","Ν":"N","Ο":"O","Ρ":"P","Τ":"T","Υ":"Y","Χ":"X","ο":"o","ν":"v",
+  "А":"A","В":"B","Е":"E","К":"K","М":"M","Н":"H","О":"O","Р":"P","С":"C","Т":"T","Х":"X","а":"a","е":"e","о":"o","р":"p","с":"c","у":"y","х":"x","і":"i" };
+function fixScript(n) {
+  if (!n || !/[A-Za-z]/.test(n) || !/[\u0370-\u03FF\u0400-\u04FF]/.test(n)) return n;
+  return n.replace(/[\u0370-\u03FF\u0400-\u04FF]/g, ch => HOMO[ch] || ch);
+}
+
 // ---------- Ana akış ----------
 async function main() {
   const seasons = await buildSeasons();
@@ -448,7 +456,7 @@ async function main() {
       if (!clubIndex.has(q)) { clubIndex.set(q, clubList.length); clubList.push(q); }
       return clubIndex.get(q);
     });
-    const name = inf.en;
+    const name = fixScript(inf.en);
     const aliases = [...new Set([inf.tr, ...inf.al].filter(a => a && a !== name && a.length <= 40 && /\p{L}/u.test(a) && a.split(/\s+/).length <= 4))].slice(0, 6);
     const P = { i: pid, n: name, c: ci, l: [...ls].sort(), t: [...t].sort(), s: inf.sl };
     if (aliases.length) P.a = aliases;
