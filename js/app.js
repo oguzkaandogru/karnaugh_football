@@ -89,7 +89,7 @@ function bindStatic() {
   $("btnLeave").onclick = () => { if (G?.mode !== "local" && G?.state.winner === null && !confirm("Oyundan çıkılsın mı?")) return; leave(); };
   $("btnAskClose").onclick = closeAsk;
   $("btnRematch").onclick = rematch;
-  $("btnResultClose").onclick = () => $("dlgResult").close();
+  $("btnResultClose").onclick = () => { $("dlgResult").close(); toast("Cevapları görmek için bir kareye dokun."); };
   for (const b of document.querySelectorAll("[data-open]")) b.onclick = () => $(b.dataset.open).showModal();
   for (const d of document.querySelectorAll("dialog")) {
     d.addEventListener("click", e => { if (e.target === d || e.target.hasAttribute("data-close")) d.close(); });
@@ -411,7 +411,8 @@ function render(prev) {
     } else {
       el.innerHTML = `<span class="plus">+</span>`;
     }
-    el.disabled = s.winner !== null;
+    el.disabled = false;
+    el.classList.toggle("done", s.winner !== null);
     const crit = E.describeCell(ds, G.inst, i).join(", ");
     const owner = v ? `${G.names[v.s]}: ${ds.byId.get(v.p)?.n || ""}` : "boş";
     el.setAttribute("aria-label", `${cellName(i)} · ${crit} · ${owner}`);
@@ -496,7 +497,8 @@ function tick() {
 
 // ---------- Kare seçimi ve tahmin ----------
 function pickCell(i) {
-  if (!G || G.state.winner !== null) return;
+  if (!G) return;
+  if (G.state.winner !== null) return reveal(i);
   if (!myTurn()) return toast("Sıra rakibinde.");
   const v = G.state.board[i];
   const side = G.mode === "local" ? G.state.turn : G.me;
@@ -513,6 +515,17 @@ function pickCell(i) {
   setTimeout(() => { $("guess").focus(); $("ask").scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 30);
   if (DEV) devList(i);
 }
+// Oyun bitince: karenin en bilinen cevaplarını göster (öğrenme için)
+function reveal(i) {
+  const list = E.cellPlayers(ds, G.inst, i).sort((a, b) => b.s - a.s);
+  const used = new Set(G.state.used[i]);
+  $("revealTitle").textContent = `${cellName(i)} · ${list.length} doğru cevap`;
+  $("revealCrit").innerHTML = E.describeCell(ds, G.inst, i).map(c => `<li>${esc(c)}</li>`).join("");
+  $("revealList").innerHTML = list.slice(0, 30).map(p => `<li class="${used.has(p.i) ? "used" : ""}">${esc(p.n)}</li>`).join("") +
+    (list.length > 30 ? `<li class="more">+${list.length - 30} daha</li>` : "");
+  $("dlgReveal").showModal();
+}
+
 function closeAsk() {
   sel = null; $("ask").hidden = true; $("acList").innerHTML = ""; acItems = [];
   if (G?.state) for (const el of document.querySelectorAll(".cell.sel")) el.classList.remove("sel");
