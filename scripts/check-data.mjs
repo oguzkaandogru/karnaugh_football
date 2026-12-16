@@ -36,6 +36,7 @@ for (const [k, min] of Object.entries(trophyMin)) {
 
 // ---------- Bilinen gerçekler (Wikidata QID → beklenen) ----------
 const FACTS = [
+  ["Q128912", "Daley Blind", { l: ["de", "en", "es"] }],
   ["Q11571", "Cristiano Ronaldo", { l: ["en", "es", "it"], t: ["ucl", "euro", "c_en", "c_es", "c_it"] }],
   ["Q615", "Lionel Messi", { l: ["es", "fr"], t: ["ucl", "wc", "copa", "c_es", "c_fr"] }],
   ["Q1835", "Zinedine Zidane", { l: ["fr", "it", "es"], t: ["ucl", "wc", "euro", "c_it", "c_es"] }],
@@ -60,12 +61,23 @@ for (const [q, n, exp] of FACTS) {
 const NOT = [
   ["Q11571", "Cristiano Ronaldo", { t: ["wc", "c_tr"] }],
   ["Q615", "Lionel Messi", { l: ["en", "it", "tr"] }],
+  // Kiralıktayken ana kulübün kupası sayılmamalı
+  ["Q299515", "Miroslav Stoch", { t: ["c_en"] }],
+  ["Q312157", "Raheem Sterling", { t: ["uecl"] }],
+  ["Q339252", "Loris Karius", { t: ["ucl", "c_en"] }],
+  ["Q296391", "Ryan Bertrand", { t: ["c_en"] }],
 ];
 for (const [q, n, exp] of NOT) {
   const p = byId.get(q);
   if (!p) continue;
   for (const lg of exp.l || []) if (p.l.includes(lg)) errs.push(`${n}: ${lg} ligi YANLIŞLIKLA var`);
   for (const t of exp.t || []) if (p.t.includes(t)) errs.push(`${n}: ${t} kupası YANLIŞLIKLA var`);
+}
+
+// Spor uyruğu (A milli takım): çift vatandaşlıkta doğru ülke
+for (const [q, n, nat] of [["Q218394", "Frédéric Kanouté", "Q912"], ["Q615", "Lionel Messi", "Q414"]]) {
+  const p = byId.get(q);
+  if (p && p.nt !== nat) errs.push(`${n}: uyruk ${p.nt}, beklenen ${nat}`);
 }
 
 for (const w of warns) console.log("uyarı: " + w);

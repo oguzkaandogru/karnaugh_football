@@ -51,7 +51,7 @@ async function wdSeasons() {
   const vals = Object.values(REF.LEAGUES).map(l => "wd:" + l.qid).join(" ");
   const rows = await sparql(`SELECT ?lg ?s ?st ?t ?title WHERE {
     VALUES ?lg { ${vals} } ?s wdt:P3450 ?lg; wdt:P580 ?st.
-    OPTIONAL { ?s wdt:P1923 ?t. }
+    OPTIONAL { ?s wdt:P1923 ?t. FILTER NOT EXISTS { ?t wdt:P31 wd:Q103229495 } }
     OPTIONAL { ?a schema:about ?s; schema:isPartOf <https://en.wikipedia.org/>; schema:name ?title. }
   }`);
   const map = new Map(); // `${lg}:${endYear}` → {title, teams:Set}
@@ -146,6 +146,23 @@ async function squads(clubQids) {
   return stints;
 }
 
+// Kapsam dışı kulüplerdeki dönemler (kiralıklar için): yalnızca başlangıç tarihi bilinenler
+async function otherStints(qids, known) {
+  log(`   diğer kulüp dönemleri (${qids.length} oyuncu)`);
+  const out = [];
+  const sorted = [...qids].sort();
+  const batches = [];
+  for (let i = 0; i < sorted.length; i += 300) batches.push(sorted.slice(i, i + 300));
+  await pool(batches, 2, async b => {
+    const rows = await sparql(`SELECT ?p ?c ?st ?sp ?en ?ep WHERE { VALUES ?p { ${b.map(q => "wd:" + q).join(" ")} }
+      ?p p:P54 ?s. ?s ps:P54 ?c. ?s pqv:P580 ?sv. ?sv wikibase:timeValue ?st; wikibase:timePrecision ?sp.
+      OPTIONAL { ?s pqv:P582 ?ev. ?ev wikibase:timeValue ?en; wikibase:timePrecision ?ep. }
+      ?c wdt:P31 wd:Q476028. }`);
+    for (const r of rows) if (!known.has(r.c)) out.push({ p: r.p, club: r.c, s: parseTime(r.st, r.sp, false), e: parseTime(r.en, r.ep, true), other: true });
+  });
+  return out;
+}
+
 // ---------- 3. Oyuncu bilgileri ----------
 // Oyuncu bazında kalıcı depo (.cache/players-info.json): yalnızca eksik oyuncular sorgulanır.
 const STORE = path.join(import.meta.dirname, ".cache", "players-info.json");
@@ -237,9 +254,13 @@ async function playerInfo(qids) {
 
 // Milli takım QID → ülke QID (P1532 yoksa oyuncunun A milli takımından)
 async function nationalTeamCountries() {
-  const rows = await sparql(`SELECT ?t ?c WHERE { VALUES ?ntc { wd:Q6979593 wd:Q135408445 } ?t wdt:P31 ?ntc; wdt:P17 ?c. FILTER NOT EXISTS { ?t wdt:P2094 ?cat. VALUES ?cat { wd:Q15903 wd:Q20984 } } }`);
+  const rows = await sparql(`SELECT ?t ?c ?ntc WHERE { VALUES ?ntc { wd:Q6979593 wd:Q135408445 } ?t wdt:P31 ?ntc; wdt:P17 ?c. FILTER NOT EXISTS { ?t wdt:P2094 ?cat. VALUES ?cat { wd:Q15903 wd:Q20984 } } }`);
+  // Yeni "erkek A milli takımı" sınıfı (Q135408445) öncelikli; eski sınıfta B takımları da var
   const m = new Map();
-  for (const r of rows) if (!m.has(r.t)) m.set(r.t, r.c);
+  for (const r of rows) {
+    const pri = r.ntc === "Q135408445" ? 2 : 1;
+    if (!m.has(r.t) || m.get(r.t).pri < pri) m.set(r.t, { c: r.c, pri });
+  }
   return m;
 }
 
@@ -370,9 +391,19 @@ async function main() {
 
   // Tarihsiz dönemleri olan oyuncular için doğum yılı lazım → önce tüm adayların bilgisini çek
   const info = await playerInfo([...byPlayer.keys()]);
+  const known = new Set(allClubs);
+  const others = new Map();
+  for (const o of await otherStints([...byPlayer.keys()], known)) {
+    if (!others.has(o.p)) others.set(o.p, []);
+    others.get(o.p).push(o);
+  }
   const ntc = await nationalTeamCountries();
   const ntStints = new Map(); // oyuncu → A milli takımının ülkesi
-  for (const [pid, x] of info) for (const t of x.nt || []) if (ntc.has(t)) { ntStints.set(pid, ntc.get(t)); break; }
+  for (const [pid, x] of info) {
+    let best = null;
+    for (const t of x.nt || []) { const v = ntc.get(t); if (v && (!best || v.pri > best.pri)) best = v; }
+    if (best) ntStints.set(pid, best.c);
+  }
 
   // Birleşik Krallık vatandaşlarını doğum yerinden İngiltere/İskoçya/Galler/K. İrlanda'ya ayır
   const ukHome = new Map();
@@ -386,11 +417,14 @@ async function main() {
     log(`   Birleşik Krallık ayrıştırması: ${ukHome.size}/${uk.length}`);
   }
 
-  // Lig katılımı: dönem, kulübün o ligdeki bir sezonuyla ≥45 gün örtüşüyorsa
+  // Lig katılımı: dönem, kulübün o ligdeki bir sezonuyla ≥45 gün örtüşüyorsa.
+  // Kulüp listesi ("formasını giydi"): 1992 sonrası tarihli her dönem, lig fark etmez.
+  const ERA = Date.UTC(1992, 7, 1);
   function leaguesOf(st, born) {
     const ls = new Set(), clubs = new Set();
     for (const s of st) {
       const mem = membership.get(s.club);
+      if ((s.s != null || s.e != null) && (s.e != null ? s.e >= ERA : s.s >= Date.UTC(1985, 0, 1))) clubs.add(s.club);
       if (!mem) continue;
       let sT = s.sl ?? s.s, eT = s.el ?? s.e;
       if (sT == null && eT == null) {
@@ -413,7 +447,15 @@ async function main() {
   }
 
   // Kadroda mıydı? (verilen günde dönem açık mı) — tarihsiz dönemler sayılmaz
-  const onDate = (st, club, t) => st.some(s => s.club === club && !s.approx && s.s != null && s.s <= t && (s.e == null || s.e >= t));
+  // Birden çok dönem açıksa en son başlayan geçerli: kiralık, ana kulüp sözleşmesinden sonra başlar
+  const onDate = (st, club, t, oth = []) => {
+    let best = null;
+    for (const s of st.concat(oth)) {
+      if (s.approx || s.s == null || s.s > t || (s.e != null && s.e < t)) continue;
+      if (!best || s.s > best.s || (s.s === best.s && s.club === club)) best = s;
+    }
+    return !!best && best.club === club;
+  };
 
   const intl = await intlSquads();
   const intlBy = new Map();
@@ -439,18 +481,20 @@ async function main() {
     const { ls, clubs } = leaguesOf(st, inf.born);
     if (!ls.size) continue; // 6 ligde hiç oynamamış
     const t = new Set();
+    const oth = others.get(pid) || [];
     for (const [lg, ys] of Object.entries(champQ))
       for (const [y, club] of Object.entries(ys))
-        if (onDate(st, club, Date.UTC(+y, 4, 1))) t.add("c_" + lg);
+        if (onDate(st, club, Date.UTC(+y, 4, 1), oth)) t.add("c_" + lg);
     for (const [comp, ys] of Object.entries(REF.EURO_CUPS))
       for (const [y, [title, date]] of Object.entries(ys)) {
         const club = cupQ.get(title);
-        if (club && onDate(st, club, Date.parse(date + "T12:00:00Z"))) t.add(comp);
+        if (club && onDate(st, club, Date.parse(date + "T12:00:00Z"), oth)) t.add(comp);
       }
     for (const k of intlBy.get(pid) || []) t.add(k);
 
     const cit = [...inf.cit].sort((a, b) => (a === "Q145") - (b === "Q145"));
-    const nat = canonNat(inf.sport[0] || ntStints.get(pid) || ukHome.get(pid) || cit[0] || null);
+    const nt = ntStints.get(pid);
+    const nat = canonNat((inf.sport.length > 1 && nt) || inf.sport[0] || nt || ukHome.get(pid) || cit[0] || null);
     if (nat) natCounts.set(nat, (natCounts.get(nat) || 0) + 1);
     const ci = [...clubs].map(q => {
       if (!clubIndex.has(q)) { clubIndex.set(q, clubList.length); clubList.push(q); }

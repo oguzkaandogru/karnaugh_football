@@ -3,6 +3,156 @@
   "afcon 2026: kazanan Wikidata'da yok, atlandı"
  ],
  "seasons": {
+  "en:1996": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:1997": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:1998": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:1999": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2000": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2001": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2002": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2003": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2004": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2005": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2006": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2007": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2008": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2009": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2010": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2011": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2012": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2013": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2014": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2015": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2016": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2017": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2018": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "en:2019": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2020": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2021": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2022": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2023": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2024": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "en:2025": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
   "en:2026": {
    "source": "wikipedia",
    "wikidata": 0,
@@ -13,14 +163,325 @@
    "wikidata": 0,
    "final": 20
   },
-  "es:2010": {
+  "es:1993": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 21
+  },
+  "es:1994": {
    "source": "wikipedia",
    "wikidata": 19,
    "final": 20
   },
+  "es:1995": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:1998": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:1999": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2000": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2001": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2002": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2003": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2004": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2005": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2006": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2007": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2008": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2009": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2010": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 20
+  },
+  "es:2011": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2012": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2013": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2014": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2015": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2016": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2017": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2018": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2019": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2020": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2021": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "es:2022": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2023": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2024": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "es:2025": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2026": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 20
+  },
+  "es:2027": {
+   "source": "wikipedia",
+   "wikidata": 18,
+   "final": 21,
+   "currentLeagueFill": 22
+  },
+  "it:1993": {
+   "source": "wikipedia",
+   "wikidata": 3,
+   "final": 19
+  },
+  "it:1994": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 18
+  },
+  "it:1995": {
+   "source": "wikipedia",
+   "wikidata": 4,
+   "final": 18
+  },
+  "it:1996": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 18
+  },
+  "it:1997": {
+   "source": "wikipedia",
+   "wikidata": 6,
+   "final": 19
+  },
+  "it:1998": {
+   "source": "wikipedia",
+   "wikidata": 4,
+   "final": 18
+  },
+  "it:1999": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 18
+  },
+  "it:2000": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 18
+  },
+  "it:2001": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 18
+  },
+  "it:2002": {
+   "source": "wikipedia",
+   "wikidata": 4,
+   "final": 18
+  },
+  "it:2003": {
+   "source": "wikipedia",
+   "wikidata": 4,
+   "final": 18
+  },
+  "it:2004": {
+   "source": "wikipedia",
+   "wikidata": 4,
+   "final": 18
+  },
   "it:2005": {
    "source": "wikipedia",
    "wikidata": 0,
+   "final": 20
+  },
+  "it:2006": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 20
+  },
+  "it:2007": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 20
+  },
+  "it:2008": {
+   "source": "wikipedia",
+   "wikidata": 6,
+   "final": 20
+  },
+  "it:2009": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 20
+  },
+  "it:2010": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 20
+  },
+  "it:2011": {
+   "source": "wikipedia",
+   "wikidata": 3,
+   "final": 20
+  },
+  "it:2012": {
+   "source": "wikipedia",
+   "wikidata": 4,
+   "final": 20
+  },
+  "it:2013": {
+   "source": "wikipedia",
+   "wikidata": 4,
+   "final": 20
+  },
+  "it:2014": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 20
+  },
+  "it:2015": {
+   "source": "wikipedia",
+   "wikidata": 3,
+   "final": 20
+  },
+  "it:2016": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 20
+  },
+  "it:2017": {
+   "source": "wikipedia",
+   "wikidata": 2,
+   "final": 20
+  },
+  "it:2018": {
+   "source": "wikipedia",
+   "wikidata": 4,
+   "final": 20
+  },
+  "it:2019": {
+   "source": "wikipedia",
+   "wikidata": 3,
+   "final": 20
+  },
+  "it:2020": {
+   "source": "wikipedia",
+   "wikidata": 3,
+   "final": 20
+  },
+  "it:2021": {
+   "source": "wikipedia",
+   "wikidata": 5,
+   "final": 20
+  },
+  "it:2022": {
+   "source": "wikipedia",
+   "wikidata": 6,
+   "final": 20
+  },
+  "it:2023": {
+   "source": "wikipedia",
+   "wikidata": 7,
    "final": 20
   },
   "it:2024": {
@@ -42,6 +503,142 @@
    "source": "wikipedia",
    "wikidata": 0,
    "final": 20
+  },
+  "de:1994": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 19
+  },
+  "de:1995": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:1996": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:1997": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:1999": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2000": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2001": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2002": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2004": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2005": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2010": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2011": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2012": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2013": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2014": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2015": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2017": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2018": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2019": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2020": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 18
+  },
+  "de:2021": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "de:2022": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "de:2023": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "de:2024": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "de:2025": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "de:2026": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "de:2027": {
+   "source": "wikipedia",
+   "wikidata": 17,
+   "final": 19,
+   "currentLeagueFill": 19
   },
   "tr:1993": {
    "source": "wikipedia",
@@ -254,30 +851,30 @@
   "afcon:2024": 27
  },
  "counts": {
-  "players": 30569,
-  "clubs": 320,
-  "nats": 193,
+  "players": 30769,
+  "clubs": 322,
+  "nats": 195,
   "trophies": {
-   "c_es": 616,
-   "c_fr": 636,
+   "c_es": 568,
+   "c_fr": 604,
    "copa": 186,
-   "ucl": 922,
-   "wc": 199,
-   "c_en": 676,
-   "c_it": 630,
-   "euro": 167,
-   "uel": 916,
-   "c_de": 503,
+   "ucl": 815,
+   "wc": 200,
+   "c_en": 589,
+   "c_it": 557,
+   "euro": 168,
+   "uel": 772,
+   "c_de": 490,
    "afcon": 195,
-   "c_tr": 565,
-   "uecl": 215
+   "c_tr": 526,
+   "uecl": 160
   },
   "leagues": {
-   "es": 6451,
+   "es": 6456,
    "fr": 5887,
-   "en": 7384,
+   "en": 7380,
    "it": 6209,
-   "de": 5574,
+   "de": 5869,
    "tr": 4444
   }
  }
