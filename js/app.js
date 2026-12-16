@@ -510,7 +510,7 @@ function pickCell(i) {
   $("ask").classList.toggle("steal", !!v);
   $("guess").value = ""; renderAc("");
   render(G.state);
-  setTimeout(() => $("guess").focus(), 30);
+  setTimeout(() => { $("guess").focus(); $("ask").scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 30);
   if (DEV) devList(i);
 }
 function closeAsk() {

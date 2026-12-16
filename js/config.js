@@ -20,7 +20,7 @@ export const NET = {
 
 export const SETTINGS = {
   minAnswersPerCell: 3,    // her karede en az bu kadar geçerli cevap
-  maxGenAttempts: 4000,
+  maxGenAttempts: 30000,
   minNatCount: 40,         // milliyet ekseni adayı olmak için gereken oyuncu sayısı
   minClubSeasons: 12,      // kulüp ekseni adayı: 1993'ten beri en az bu kadar üst lig sezonu
   minTrophyCount: 30,
@@ -57,15 +57,37 @@ export const POSITIONS = {
   fw: { long: "Forvet",    short: "Forvet" },
 };
 
-// Wikidata etiketleri uzun olabilir; ekranda görünen kısa adlar (QID → ad)
-export const CLUB_SHORT = {
-  Q18656: "Manchester United", Q1130849: "Liverpool", Q9617: "Arsenal", Q9616: "Chelsea", Q50602: "Manchester City",
-  Q18741: "Tottenham", Q19444: "Leicester City", Q5794: "Everton", Q18711: "Newcastle", Q18747: "West Ham", Q18711_: "",
-  Q8682: "Real Madrid", Q7156: "Barcelona", Q8701: "Atlético Madrid", Q8812: "Sevilla", Q10333: "Valencia",
-  Q1422: "Juventus", Q1543: "Milan", Q631: "Inter", Q2641: "Napoli", Q2739: "Roma", Q2609: "Lazio",
-  Q15789: "Bayern Münih", Q41420: "Borussia Dortmund", Q104761: "Bayer Leverkusen", Q101859: "Wolfsburg", Q5720: "Stuttgart", Q38245: "Werder Bremen",
-  Q483020: "PSG", Q180305: "Monaco", Q704: "Lyon", Q132885: "Marsilya", Q19518: "Lille",
-  Q48956: "Galatasaray", Q483010: "Fenerbahçe", Q186218: "Beşiktaş", Q186236: "Trabzonspor", Q386264: "Başakşehir", Q211990: "Bursaspor",
+// Kulüp ekseninde çıkabilecek kulüpler (QID → ekranda görünen ad).
+// Tüm kulüpler veride var; burası yalnızca oyunda "kriter" olarak seçilenleri belirler.
+export const FEATURED_CLUBS = {
+  // Premier League
+  Q18656: "Manchester United", Q50602: "Manchester City", Q1130849: "Liverpool", Q9617: "Arsenal", Q9616: "Chelsea",
+  Q18741: "Tottenham", Q5794: "Everton", Q18711: "Aston Villa", Q18716: "Newcastle", Q18747: "West Ham",
+  Q18732: "Southampton", Q19481: "Leicester City", Q1128631: "Leeds United",
+  // La Liga
+  Q8682: "Real Madrid", Q7156: "Barcelona", Q8701: "Atlético Madrid", Q10333: "Valencia", Q10329: "Sevilla",
+  Q8687: "Athletic Bilbao", Q10315: "Real Sociedad", Q8723: "Real Betis", Q12297: "Villarreal", Q8780: "Espanyol",
+  Q8749: "Celta Vigo", Q8760: "Deportivo La Coruña", Q8835: "Mallorca",
+  // Serie A
+  Q1422: "Juventus", Q1543: "Milan", Q631: "Inter", Q2739: "Roma", Q2609: "Lazio", Q2641: "Napoli",
+  Q2052: "Fiorentina", Q1886: "Atalanta", Q2693: "Parma", Q1457: "Sampdoria", Q2798: "Udinese", Q2768: "Torino",
+  Q2074: "Genoa", Q1893: "Bologna",
+  // Bundesliga
+  Q15789: "Bayern Münih", Q41420: "Borussia Dortmund", Q104761: "Bayer Leverkusen", Q32494: "Schalke 04",
+  Q51976: "Werder Bremen", Q4512: "Stuttgart", Q51974: "Hamburg", Q101959: "Mönchengladbach", Q101859: "Wolfsburg",
+  Q38245: "Eintracht Frankfurt", Q102720: "Hertha Berlin", Q104770: "Köln",
+  // Ligue 1
+  Q483020: "PSG", Q704: "Lyon", Q132885: "Marsilya", Q180305: "Monaco", Q19516: "Lille", Q172476: "Bordeaux",
+  Q19509: "Rennes", Q192071: "Nantes", Q185163: "Nice", Q19521: "Saint-Étienne", Q191843: "Lens",
+  // Süper Lig
+  Q495299: "Galatasaray", Q6601875: "Fenerbahçe", Q172567: "Beşiktaş", Q192641: "Trabzonspor",
+  Q857938: "Başakşehir", Q203573: "Bursaspor", Q608122: "Kayserispor", Q43710: "Antalyaspor", Q372599: "Sivasspor",
+  Q513840: "Konyaspor", Q641373: "Gençlerbirliği",
 };
+export const CLUB_SHORT = FEATURED_CLUBS;
 
-export const NAT_SHORT = {};
+// Ülke adları: Wikidata Türkçe etiketi uzunsa kısa hâli
+export const NAT_SHORT = {
+  Q30: "ABD", Q974: "Kongo DC", Q971: "Kongo", Q884: "Güney Kore", Q221: "Kuzey Makedonya", Q225: "Bosna-Hersek",
+  Q1008: "Fildişi Sahili", Q258: "Güney Afrika", Q21: "İngiltere", Q22: "İskoçya", Q25: "Galler", Q26: "Kuzey İrlanda",
+};

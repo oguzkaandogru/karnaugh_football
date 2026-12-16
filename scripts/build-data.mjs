@@ -135,6 +135,9 @@ async function squads(clubQids) {
         p: r.p, club,
         s: parseTime(r.st, r.sp, false),
         e: parseTime(r.en, r.ep, true),
+        // Yalnızca yıl biliniyorsa lig katılımı için geniş sınırlar (1 Ocak / 31 Aralık)
+        sl: r.st && +r.sp <= 9 ? Date.UTC(+r.st.slice(0, 4), 0, 1) : null,
+        el: r.en && +r.ep <= 9 ? Date.UTC(+r.en.slice(0, 4), 11, 31) : null,
         apps: r.apps != null ? +r.apps : null,
       });
     }
@@ -157,30 +160,58 @@ async function playerInfo(qids) {
   const save = () => fs.writeFileSync(STORE, JSON.stringify(store));
   await pool(batches, 3, async b => {
     const V = b.map(q => "wd:" + q).join(" ");
-    const base = await sparql(`SELECT ?p ?en ?tr ?born ?sl WHERE { VALUES ?p { ${V} }
+    const base = await sparql(`SELECT ?p ?en ?mul ?tr ?born ?sl WHERE { VALUES ?p { ${V} }
         OPTIONAL { ?p rdfs:label ?en FILTER(LANG(?en)="en") }
+        OPTIONAL { ?p rdfs:label ?mul FILTER(LANG(?mul)="mul") }
         OPTIONAL { ?p rdfs:label ?tr FILTER(LANG(?tr)="tr") }
         OPTIONAL { ?p wdt:P569 ?born }
         OPTIONAL { ?p wikibase:sitelinks ?sl } }`);
     const alias = await sparql(`SELECT ?p ?a WHERE { VALUES ?p { ${V} } ?p skos:altLabel ?a FILTER(LANG(?a) IN ("en","tr","es","pt","it","de","fr")) }`);
     const nat = await sparql(`SELECT ?p ?c ?kind WHERE { VALUES ?p { ${V} }
         { ?p wdt:P1532 ?c BIND("sport" AS ?kind) } UNION { ?p wdt:P27 ?c BIND("cit" AS ?kind) }
-        UNION { ?p wdt:P54 ?c. ?c wdt:P31 wd:Q6979593. BIND("nt" AS ?kind) }
+        UNION { ?p wdt:P54 ?c. VALUES ?ntc { wd:Q6979593 wd:Q135408445 } ?c wdt:P31 ?ntc. BIND("nt" AS ?kind) }
         UNION { ?p wdt:P413 ?c BIND("pos" AS ?kind) } }`);
     const part = {};
     for (const q of b) part[q] = { en: null, tr: null, born: null, sl: 0, al: [], sport: [], cit: [], nt: [], pos: [] };
     for (const r of base) {
       const x = part[r.p]; if (!x) continue;
-      x.en ||= r.en || null; x.tr ||= r.tr || null;
+      x.en ||= r.en || r.mul || null; x.tr ||= r.tr || null; x.lbl = 2; x.ntv = 2;
       if (r.born && !x.born) x.born = +r.born.slice(0, 4) || null;
       x.sl = Math.max(x.sl, +r.sl || 0);
     }
     for (const r of alias) if (part[r.p] && !part[r.p].al.includes(r.a)) part[r.p].al.push(r.a);
     for (const r of nat) { const x = part[r.p]; if (x && !x[r.kind].includes(r.c)) x[r.kind].push(r.c); }
     Object.assign(store, part);
-    if (++done % 10 === 0) { log(`   ${done}/${batches.length} parti`); save(); }
+    save(); if (++done % 10 === 0) log(`   ${done}/${batches.length} parti`);
   });
   save();
+
+  // Etiket onarımı: eski depoda "mul" etiketi sorgulanmamış kayıtlar (ör. Messi) için
+  const unnamed = qids.filter(q => store[q] && !store[q].en && store[q].lbl !== 2);
+  if (unnamed.length) log(`   etiket onarımı: ${unnamed.length}`);
+  for (let i = 0; i < unnamed.length; i += 300) {
+    const b = unnamed.slice(i, i + 300);
+    const rows = await sparql(`SELECT ?p ?l ?lang WHERE { VALUES ?p { ${b.map(q => "wd:" + q).join(" ")} }
+      ?p rdfs:label ?l. BIND(LANG(?l) AS ?lang) FILTER(?lang IN ("mul","en","es","pt","it","fr","de","nl","tr")) }`);
+    const rank = ["mul", "en", "es", "pt", "it", "fr", "de", "nl", "tr"];
+    const best = {};
+    for (const r of rows) if (!best[r.p] || rank.indexOf(r.lang) < rank.indexOf(best[r.p].lang)) best[r.p] = r;
+    for (const q of b) { store[q].lbl = 2; if (best[q]) store[q].en = best[q].l; }
+  }
+  if (unnamed.length) save();
+
+  // Milli takım onarımı: yeni "erkek milli takımı" sınıfı (Q135408445) eski depoda yok
+  const noNt = qids.filter(q => store[q] && store[q].ntv !== 2);
+  if (noNt.length) log(`   milli takım onarımı: ${noNt.length}`);
+  for (let i = 0; i < noNt.length; i += 300) {
+    const b = noNt.slice(i, i + 300);
+    const rows = await sparql(`SELECT ?p ?c WHERE { VALUES ?p { ${b.map(q => "wd:" + q).join(" ")} }
+      ?p wdt:P54 ?c. VALUES ?ntc { wd:Q6979593 wd:Q135408445 } ?c wdt:P31 ?ntc. }`);
+    for (const q of b) store[q].ntv = 2;
+    for (const r of rows) if (!store[r.p].nt.includes(r.c)) store[r.p].nt.push(r.c);
+    if ((i / 300) % 20 === 19) save();
+  }
+  if (noNt.length) save();
 
   // Mevki öğeleri → 4 ana mevki (bir kez, tüm farklı değerler için)
   const posItems = [...new Set(qids.flatMap(q => store[q]?.pos || []))];
@@ -206,21 +237,38 @@ async function playerInfo(qids) {
 
 // Milli takım QID → ülke QID (P1532 yoksa oyuncunun A milli takımından)
 async function nationalTeamCountries() {
-  const rows = await sparql(`SELECT ?t ?c WHERE { ?t wdt:P31 wd:Q6979593; wdt:P17 ?c. FILTER NOT EXISTS { ?t wdt:P2094 ?cat. VALUES ?cat { wd:Q15903 wd:Q20984 } } }`);
+  const rows = await sparql(`SELECT ?t ?c WHERE { VALUES ?ntc { wd:Q6979593 wd:Q135408445 } ?t wdt:P31 ?ntc; wdt:P17 ?c. FILTER NOT EXISTS { ?t wdt:P2094 ?cat. VALUES ?cat { wd:Q15903 wd:Q20984 } } }`);
   const m = new Map();
   for (const r of rows) if (!m.has(r.t)) m.set(r.t, r.c);
   return m;
 }
 
 // ---------- 4. Milli turnuva kadroları ----------
+// Başlık metnini görünen hâline indirger: [[A|B]] → B, [[A]] → A, {{...}} silinir
+const headingText = h => h.replace(/\{\{[^}]*\}\}/g, "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").trim();
 function sectionText(w, heading) {
-  const re = new RegExp(`^(=+)\\s*(?:\\{\\{[^}]*\\}\\}\\s*)?\\[?\\[?${heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\|[^\\]]*)?\\]?\\]?\\s*\\1\\s*$`, "m");
-  const m = re.exec(w);
-  if (!m) return null;
-  const level = m[1].length;
-  const rest = w.slice(m.index + m[0].length);
-  const next = new RegExp(`^={2,${level}}[^=]`, "m").exec(rest);
-  return next ? rest.slice(0, next.index) : rest;
+  const re = /^(={2,6})\s*(.*?)\s*\1\s*$/gm;
+  const want = heading.toLowerCase();
+  let m, start = -1, level = 0;
+  while ((m = re.exec(w))) {
+    if (start < 0) {
+      if (headingText(m[2]).toLowerCase() === want) { start = m.index + m[0].length; level = m[1].length; }
+    } else if (m[1].length <= level) return w.slice(start, m.index);
+  }
+  return start < 0 ? null : w.slice(start);
+}
+
+// Kadro şablonlarından oyuncu sayfa başlıkları: name=[[Başlık|...]] ya da name={{sortname|Ad|Soyad|başlık}}
+function squadTitles(sec) {
+  const out = [];
+  for (const m of sec.matchAll(/\|\s*name\s*=\s*(\{\{\s*sortname\s*\|[^}]*\}\}|\[\[[^\]]+\]\])/gi)) {
+    const v = m[1];
+    if (v.startsWith("[[")) { out.push(v.slice(2, -2).split("|")[0].trim()); continue; }
+    const parts = v.slice(2, -2).split("|").slice(1).filter(x => !/^\s*\w+\s*=/.test(x)).map(x => x.trim());
+    const [first, last, link] = parts;
+    out.push(link ? link : [first, last].filter(Boolean).join(" "));
+  }
+  return out.filter(Boolean);
 }
 
 async function eventWinnerName(eventTitle) {
@@ -246,7 +294,7 @@ async function intlSquads() {
     const w = await wikitext(t.page);
     const sec = sectionText(w, section);
     if (!sec) { warn(`${t.page}: '${section}' bölümü bulunamadı`); continue; }
-    const names = [...sec.matchAll(/\|\s*name\s*=\s*(?:\{\{[^}]*\}\}\s*)?\[\[([^\]|#]+)/g)].map(m => m[1].trim());
+    const names = squadTitles(sec);
     const q = await titlesToQids(names);
     const qids = names.map(n => q.get(n)).filter(Boolean);
     if (qids.length < 18) warn(`${t.page} ${section}: yalnızca ${qids.length} oyuncu çözüldü`);
@@ -255,6 +303,20 @@ async function intlSquads() {
   }
   return out;
 }
+
+// Aynı ülkeyi temsil eden farklı öğeler tek QID'ye indirgenir
+const NAT_CANON = {
+  Q29999: "Q55",   // Hollanda Krallığı → Hollanda
+  Q15180: "Q159",  // Sovyetler Birliği → Rusya (1992 sonrası kariyerlerde)
+  Q2895: "Q159",   // BDT
+  Q83286: "Q403",  // SFR Yugoslavya → Sırbistan
+  Q838261: "Q403", // FR Yugoslavya → Sırbistan
+  Q37024: "Q403",  // Sırbistan-Karadağ → Sırbistan
+  Q33946: "Q213",  // Çekoslovakya → Çekya
+  Q713750: "Q183", // Batı Almanya → Almanya
+  Q36704: "Q403",  // Yugoslavya → Sırbistan
+};
+const canonNat = q => (q && NAT_CANON[q]) || q;
 
 // ---------- Ana akış ----------
 async function main() {
@@ -310,7 +372,7 @@ async function main() {
     for (const s of st) {
       const mem = membership.get(s.club);
       if (!mem) continue;
-      let sT = s.s, eT = s.e;
+      let sT = s.sl ?? s.s, eT = s.el ?? s.e;
       if (sT == null && eT == null) {
         // Tarihsiz: yalnızca 1975+ doğumlularda, 18-36 yaş aralığıyla tahmin
         if (!born || born < 1975) continue;
@@ -367,7 +429,8 @@ async function main() {
       }
     for (const k of intlBy.get(pid) || []) t.add(k);
 
-    const nat = inf.sport[0] || ntStints.get(pid) || (inf.cit.length === 1 ? inf.cit[0] : inf.cit[0]) || null;
+    const cit = [...inf.cit].sort((a, b) => (a === "Q145") - (b === "Q145"));
+    const nat = canonNat(inf.sport[0] || ntStints.get(pid) || cit[0] || null);
     if (nat) natCounts.set(nat, (natCounts.get(nat) || 0) + 1);
     const ci = [...clubs].map(q => {
       if (!clubIndex.has(q)) { clubIndex.set(q, clubList.length); clubList.push(q); }

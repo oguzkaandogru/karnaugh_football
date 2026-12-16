@@ -26,7 +26,7 @@ async function cached(key, fn) {
   return v;
 }
 
-async function getJson(url, opts = {}, tries = 5) {
+async function getJson(url, opts = {}, tries = 9) {
   for (let i = 0; ; i++) {
     try {
       const r = await fetch(url, { ...opts, headers: { "User-Agent": UA, Accept: "application/json", ...(opts.headers || {}) } });
@@ -39,7 +39,7 @@ async function getJson(url, opts = {}, tries = 5) {
       throw new Error(`HTTP ${r.status} ${url.slice(0, 120)}`);
     } catch (e) {
       if (i >= tries - 1) throw e;
-      await sleep(2000 * 2 ** i);
+      await sleep(Math.min(60000, 2000 * 2 ** i));
     }
   }
 }

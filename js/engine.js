@@ -4,7 +4,7 @@
 // Yerel ve online oyun aynı reducer'ı kullanır; online modda
 // yalnızca ev sahibi reducer'ı çalıştırır, misafir durumu alır.
 // ============================================================
-import { SETTINGS, TROPHIES, LEAGUE_NAMES, LEAGUE_LOC, POSITIONS, CLUB_SHORT, NAT_SHORT } from "./config.js";
+import { SETTINGS, TROPHIES, LEAGUE_NAMES, LEAGUE_LOC, POSITIONS, CLUB_SHORT, NAT_SHORT, FEATURED_CLUBS } from "./config.js";
 
 // ---------- Tahta geometrisi ----------
 // 2 satır × 4 sütun. Sütunlar Gray kodu sırasında: BC = 00, 01, 11, 10
@@ -32,9 +32,23 @@ export class Dataset {
       keys: [norm(p.n), ...(p.a || []).map(norm)],
     }));
     this.byId = new Map(this.players.map(p => [p.i, p]));
-    this.natPool = Object.entries(raw.nats).filter(([, v]) => v.count >= SETTINGS.minNatCount).map(([q]) => q);
-    this.clubPool = raw.clubs.filter(c => c.seasons >= SETTINGS.minClubSeasons).map(c => c.i);
+    // Birleşik Krallık belirsizdir (İngiltere/İskoçya/Galler ayrı yarışır): eksen olarak kullanılmaz
+    this.natPool = Object.entries(raw.nats).filter(([q, v]) => v.count >= SETTINGS.minNatCount && q !== "Q145").map(([q]) => q);
+    const featured = raw.clubs.filter(c => FEATURED_CLUBS[c.i]).map(c => c.i);
+    this.clubPool = featured.length >= 8 ? featured : raw.clubs.filter(c => c.seasons >= SETTINGS.minClubSeasons).map(c => c.i);
     this.trophyPool = Object.keys(TROPHIES).filter(k => this.players.filter(p => p.t.includes(k)).length >= SETTINGS.minTrophyCount);
+  }
+  // Bir eksen değerini sağlayan oyuncuların bit maskesi (hızlı kesişim için)
+  mask(type, v) {
+    const key = type + ":" + v;
+    let m = this._masks?.get(key);
+    if (m) return m;
+    (this._masks ||= new Map());
+    m = new Uint32Array((this.players.length + 31) >>> 5);
+    const t = AXIS[type].test;
+    this.players.forEach((p, k) => { if (t(p, v)) m[k >>> 5] |= 1 << (k & 31); });
+    this._masks.set(key, m);
+    return m;
   }
   clubName(q) {
     if (CLUB_SHORT[q]) return CLUB_SHORT[q];
@@ -75,7 +89,7 @@ export const AXIS = {
     pool: ds => ds.natPool,
     test: (p, v) => p.nt === v,
     valid: (ds, v) => !!ds.nats[v],
-    long: (ds, v) => `${ds.natName(v)} milli`,
+    long: (ds, v) => `${ds.natName(v)} uyruklu`,
     short: (ds, v) => ds.natName(v),
     icon: "flag",
   },
@@ -117,6 +131,14 @@ export const TEMPLATES = [
   ["league", "nat", "pos"],
   ["club", "nat", "pos"],
 ];
+// Şablon ağırlıkları: kulüp içeren şablonlar daha sık denenir (daha zor çözülürler, daha eğlencelidirler)
+const WEIGHTS = TEMPLATES.map(t => (1 + 2 * t.filter(x => x === "club").length) * (t.includes("pos") ? 0.5 : 1));
+const WSUM = WEIGHTS.reduce((a, b) => a + b, 0);
+function pickWeighted(r) {
+  let x = r() * WSUM;
+  for (let k = 0; k < TEMPLATES.length; k++) { x -= WEIGHTS[k]; if (x < 0) return TEMPLATES[k]; }
+  return TEMPLATES[TEMPLATES.length - 1];
+}
 const EXCLUSIVE = new Set(["nat", "pos"]); // aynı oyuncuda iki farklı değer olmaz
 
 // ---------- Rastgelelik (tohumlanabilir) ----------
@@ -149,8 +171,17 @@ export function cellPlayers(ds, inst, i) {
   return ds.players.filter(p => ta(p, a) && tb(p, b) && tc(p, cc));
 }
 
+function popcount(x) { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
+export function cellCount(ds, inst, i) {
+  const [r, c] = rc(i);
+  const [A, B, C] = inst;
+  const a = ds.mask(A.type, A.vals[r]), b = ds.mask(B.type, B.vals[GRAY[c][0]]), cc = ds.mask(C.type, C.vals[GRAY[c][1]]);
+  let n = 0;
+  for (let k = 0; k < a.length; k++) { const x = a[k] & b[k] & cc[k]; if (x) n += popcount(x); }
+  return n;
+}
 export function cellCounts(ds, inst) {
-  return Array.from({ length: CELLS }, (_, i) => cellPlayers(ds, inst, i).length);
+  return Array.from({ length: CELLS }, (_, i) => cellCount(ds, inst, i));
 }
 
 // Rastgele, her karesi çözülebilir kriter üretimi
@@ -159,7 +190,7 @@ export function generate(ds, seed = Date.now(), opts = {}) {
   const min = opts.minAnswers ?? SETTINGS.minAnswersPerCell;
   const max = opts.maxAttempts ?? SETTINGS.maxGenAttempts;
   for (let n = 0; n < max; n++) {
-    const tpl = pick(TEMPLATES, r);
+    const tpl = pickWeighted(r);
     const inst = [];
     let ok = true;
     for (const type of tpl) {
@@ -175,7 +206,7 @@ export function generate(ds, seed = Date.now(), opts = {}) {
     // Eksenleri karıştır (hangisinin satır olacağı rastgele)
     for (let k = inst.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [inst[k], inst[j]] = [inst[j], inst[k]]; }
     let feasible = true;
-    for (let i = 0; i < CELLS && feasible; i++) if (cellPlayers(ds, inst, i).length < min) feasible = false;
+    for (let i = 0; i < CELLS && feasible; i++) if (cellCount(ds, inst, i) < min) feasible = false;
     if (feasible) return inst;
   }
   return null;

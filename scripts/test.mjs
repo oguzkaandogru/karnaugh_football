@@ -42,6 +42,7 @@ const inst = [{ type: "club", vals: ["QA", "QB"] }, { type: "club", vals: ["QC",
 
 console.log("motor");
 test("her karede 4 cevap", () => assert.deepEqual(E.cellCounts(ds, inst), Array(8).fill(4)));
+test("bit maskesi sayımı filtre ile aynı", () => { for (let i = 0; i < 8; i++) assert.equal(E.cellCount(ds, inst, i), E.cellPlayers(ds, inst, i).length); });
 test("kod gidiş-dönüş", () => assert.deepEqual(E.parseCode(ds, E.serialize(inst)), inst));
 test("geçersiz kod reddedilir", () => {
   assert.throws(() => E.parseCode(ds, "club:QA+QA.club:QC+QD.nat:QX+QY"));
