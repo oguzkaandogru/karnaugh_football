@@ -61,13 +61,14 @@ function restorePrefs() {
     if (p.steal != null) $("optSteal").checked = p.steal;
     if (p.unique != null) $("optUnique").checked = p.unique;
     if (p.timer != null) $("optTimer").value = String(p.timer);
+    if (p.level) $("optLevel").value = p.level;
   } catch { /* yoksay */ }
 }
 function savePrefs() {
   try {
     localStorage.setItem("kareas_prefs", JSON.stringify({
       me: $("nameMe").value.trim(), other: $("nameOther").value.trim(),
-      steal: $("optSteal").checked, unique: $("optUnique").checked, timer: +$("optTimer").value,
+      steal: $("optSteal").checked, unique: $("optUnique").checked, timer: +$("optTimer").value, level: $("optLevel").value,
     }));
   } catch { /* yoksay */ }
 }
@@ -115,7 +116,8 @@ const inviteUrl = () => `${location.origin}${location.pathname}?oda=${G?.code ||
 
 // ---------- Oyun kurulumları ----------
 function freshInst(seed) {
-  const inst = E.generate(ds, seed ?? (crypto.getRandomValues(new Uint32Array(1))[0]));
+  const level = $("optLevel").value;
+  const inst = E.generate(ds, seed ?? (crypto.getRandomValues(new Uint32Array(1))[0]), { level }) || E.generate(ds, seed ?? Date.now());
   if (!inst) throw new Error("Uygun tahta üretilemedi, tekrar deneyin.");
   return inst;
 }
@@ -142,7 +144,7 @@ async function startDaily() {
   try { const r = await fetch("data/daily.json", { cache: "no-cache" }); if (r.ok) code = (await r.json())[d] || null; } catch { /* yoksa türet */ }
   let inst = null;
   if (code) { try { inst = E.parseCode(ds, code); } catch { inst = null; } }
-  if (!inst) inst = E.generate(ds, +d.replaceAll("-", ""));
+  if (!inst) inst = E.generate(ds, +d.replaceAll("-", ""), { level: "normal" });
   if (!inst) return homeErr("Günün tahtası üretilemedi.");
   startLocal(inst);
   toast(`Günün tahtası · ${new Date(d).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}`, "ok");

@@ -33,7 +33,8 @@ export class Dataset {
     }));
     this.byId = new Map(this.players.map(p => [p.i, p]));
     // Birleşik Krallık belirsizdir (İngiltere/İskoçya/Galler ayrı yarışır): eksen olarak kullanılmaz
-    this.natPool = Object.entries(raw.nats).filter(([q, v]) => v.count >= SETTINGS.minNatCount && q !== "Q145").map(([q]) => q);
+    this.natPool = Object.entries(raw.nats).filter(([q, v]) => v.count >= SETTINGS.minNatCount && q !== "Q145")
+      .sort((a, b) => b[1].count - a[1].count).map(([q]) => q);  // kalabalıktan aza: seçimde öne alınır
     const featured = raw.clubs.filter(c => FEATURED_CLUBS[c.i]).map(c => c.i);
     this.clubPool = featured.length >= 8 ? featured : raw.clubs.filter(c => c.seasons >= SETTINGS.minClubSeasons).map(c => c.i);
     this.trophyPool = Object.keys(TROPHIES).filter(k => this.players.filter(p => p.t.includes(k)).length >= SETTINGS.minTrophyCount);
@@ -47,6 +48,16 @@ export class Dataset {
     m = new Uint32Array((this.players.length + 31) >>> 5);
     const t = AXIS[type].test;
     this.players.forEach((p, k) => { if (t(p, v)) m[k >>> 5] |= 1 << (k & 31); });
+    this._masks.set(key, m);
+    return m;
+  }
+  famousMask(min) {
+    const key = "famous:" + min;
+    let m = this._masks?.get(key);
+    if (m) return m;
+    (this._masks ||= new Map());
+    m = new Uint32Array((this.players.length + 31) >>> 5);
+    this.players.forEach((p, k) => { if ((p.s || 0) >= min) m[k >>> 5] |= 1 << (k & 31); });
     this._masks.set(key, m);
     return m;
   }
@@ -132,7 +143,7 @@ export const TEMPLATES = [
   ["club", "nat", "pos"],
 ];
 // Şablon ağırlıkları: kulüp içeren şablonlar daha sık denenir (daha zor çözülürler, daha eğlencelidirler)
-const WEIGHTS = TEMPLATES.map(t => (1 + 2 * t.filter(x => x === "club").length) * (t.includes("pos") ? 0.5 : 1));
+const WEIGHTS = TEMPLATES.map(t => (1 + 2 * t.filter(x => x === "club").length) * (t.includes("pos") ? 0.3 : 1));
 const WSUM = WEIGHTS.reduce((a, b) => a + b, 0);
 function pickWeighted(r) {
   let x = r() * WSUM;
@@ -171,34 +182,64 @@ export function cellPlayers(ds, inst, i) {
   return ds.players.filter(p => ta(p, a) && tb(p, b) && tc(p, cc));
 }
 
+// İki eksen değerinin ortak oyuncu sayısı (önbellekli)
+function pairCount(ds, t1, v1, t2, v2) {
+  const key = t1 < t2 || (t1 === t2 && v1 < v2) ? `${t1}:${v1}|${t2}:${v2}` : `${t2}:${v2}|${t1}:${v1}`;
+  (ds._pairs ||= new Map());
+  let n = ds._pairs.get(key);
+  if (n !== undefined) return n;
+  const a = ds.mask(t1, v1), b = ds.mask(t2, v2);
+  n = 0;
+  for (let k = 0; k < a.length; k++) { const x = a[k] & b[k]; if (x) n += popcount(x); }
+  ds._pairs.set(key, n);
+  return n;
+}
+
 function popcount(x) { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
-export function cellCount(ds, inst, i) {
+// famous: yalnızca bilinirlik eşiğini (Wikipedia dil sayısı) geçen oyuncuları say
+export function cellCount(ds, inst, i, famous = 0) {
   const [r, c] = rc(i);
   const [A, B, C] = inst;
   const a = ds.mask(A.type, A.vals[r]), b = ds.mask(B.type, B.vals[GRAY[c][0]]), cc = ds.mask(C.type, C.vals[GRAY[c][1]]);
+  const f = famous ? ds.famousMask(famous) : null;
   let n = 0;
-  for (let k = 0; k < a.length; k++) { const x = a[k] & b[k] & cc[k]; if (x) n += popcount(x); }
+  for (let k = 0; k < a.length; k++) { const x = a[k] & b[k] & cc[k] & (f ? f[k] : -1); if (x) n += popcount(x); }
   return n;
 }
 export function cellCounts(ds, inst) {
   return Array.from({ length: CELLS }, (_, i) => cellCount(ds, inst, i));
 }
 
+// Zorluk: her karede en az "need" tane, Wikipedia'da en az "famous" dilde sayfası olan oyuncu
+export const DIFFICULTY = {
+  kolay: { famous: 30, need: 3 },
+  normal: { famous: 20, need: 2 },
+  zor: null,
+};
+
 // Rastgele, her karesi çözülebilir kriter üretimi
 export function generate(ds, seed = Date.now(), opts = {}) {
   const r = rng(seed);
   const min = opts.minAnswers ?? SETTINGS.minAnswersPerCell;
   const max = opts.maxAttempts ?? SETTINGS.maxGenAttempts;
+  const lvl = DIFFICULTY[opts.level] || null;
   for (let n = 0; n < max; n++) {
     const tpl = pickWeighted(r);
     const inst = [];
     let ok = true;
     for (const type of tpl) {
-      const pool = AXIS[type].pool(ds);
+      let pool = AXIS[type].pool(ds);
+      // Yönlendirme: önceki eksenlerin her değeriyle yeterince ortak oyuncusu olan adaylar
+      if (inst.length && r() < 0.85) {
+        const T = min * 3;
+        pool = pool.filter(v => inst.every(ax => ax.vals.every(u => pairCount(ds, type, v, ax.type, u) >= T)));
+      }
       if (pool.length < 2) { ok = false; break; }
-      const a = pick(pool, r);
-      let b = pick(pool, r), g = 0;
-      while (b === a && g++ < 30) b = pick(pool, r);
+      // Milliyette kalabalık ülkeler daha sık (havuz sayıya göre sıralı, r² ile öne kayar)
+      const pk = type === "nat" ? () => pool[Math.floor(r() ** 2 * pool.length)] : () => pick(pool, r);
+      const a = pk();
+      let b = pk(), g = 0;
+      while (b === a && g++ < 30) b = pk();
       if (a === b) { ok = false; break; }
       inst.push({ type, vals: [a, b] });
     }
@@ -206,7 +247,10 @@ export function generate(ds, seed = Date.now(), opts = {}) {
     // Eksenleri karıştır (hangisinin satır olacağı rastgele)
     for (let k = inst.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [inst[k], inst[j]] = [inst[j], inst[k]]; }
     let feasible = true;
-    for (let i = 0; i < CELLS && feasible; i++) if (cellCount(ds, inst, i) < min) feasible = false;
+    for (let i = 0; i < CELLS && feasible; i++) {
+      if (cellCount(ds, inst, i) < min) feasible = false;
+      else if (lvl && cellCount(ds, inst, i, lvl.famous) < lvl.need) feasible = false;
+    }
     if (feasible) return inst;
   }
   return null;
