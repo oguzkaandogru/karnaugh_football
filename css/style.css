@@ -54,6 +54,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .primary.alt:hover:not(:disabled) { background: #2b3a31; }
 .primary.big { width: 100%; padding: 14px; font-size: 16px; }
 .secondary { background: #fff; border-color: var(--line); color: var(--ink); }
+.secondary.big { width: 100%; padding: 12px; font-size: 15px; font-weight: 600; }
+.daily small { font-weight: 400; color: var(--ink-3); margin-left: 6px; }
 .secondary:hover:not(:disabled) { border-color: var(--pitch-2); }
 .ghost { background: transparent; color: var(--ink-2); }
 .ghost:hover { color: var(--ink); background: var(--paper-2); }

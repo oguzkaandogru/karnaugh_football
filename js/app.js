@@ -17,7 +17,7 @@ let ds = null;          // Dataset
 let G = null;           // { mode:"local"|"host"|"guest", inst, state, names:[a,b], me:0|1|null, link }
 let sel = null;         // seçili kare
 let acItems = [], acIdx = 0;
-let tickTimer = null, clockSkew = 0;
+let tickTimer = null, clockSkew = 0, resultTimer = null;
 
 // ---------- Görünümler ----------
 function show(view) {
@@ -46,6 +46,7 @@ async function boot() {
   const d = new Date(ds.built);
   $("dataLine").textContent = `${ds.players.length.toLocaleString("tr-TR")} futbolcu · ${ds.clubs.length} kulüp · 1992–93'ten bugüne · veri tarihi ${d.toLocaleDateString("tr-TR")}`;
   restorePrefs();
+  $("dailyDate").textContent = new Date(today()).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
   const q = new URLSearchParams(location.search);
   if (q.get("oda")) { $("joinCode").value = cleanCode(q.get("oda")); show("vHome"); return joinRoom(); }
   if (q.get("g")) { show("vHome"); return openCode(q.get("g")); }
@@ -75,6 +76,7 @@ const myName = () => $("nameMe").value.trim().slice(0, 16) || "Oyuncu 1";
 
 function bindStatic() {
   $("btnLocal").onclick = () => { savePrefs(); startLocal(); };
+  $("btnDaily").onclick = () => { savePrefs(); startDaily(); };
   $("btnHost").onclick = () => { savePrefs(); hostRoom(); };
   $("joinForm").onsubmit = e => { e.preventDefault(); savePrefs(); joinRoom(); };
   $("btnCode").onclick = () => openCode($("codeIn").value);
@@ -131,6 +133,21 @@ function startLocal(inst) {
   enterGame();
 }
 
+// Günün tahtası: data/daily.json'da o güne elle seçilmiş kod varsa o,
+// yoksa tarihten türetilen tohumla herkes için aynı tahta.
+const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
+async function startDaily() {
+  const d = today();
+  let code = null;
+  try { const r = await fetch("data/daily.json", { cache: "no-cache" }); if (r.ok) code = (await r.json())[d] || null; } catch { /* yoksa türet */ }
+  let inst = null;
+  if (code) { try { inst = E.parseCode(ds, code); } catch { inst = null; } }
+  if (!inst) inst = E.generate(ds, +d.replaceAll("-", ""));
+  if (!inst) return homeErr("Günün tahtası üretilemedi.");
+  startLocal(inst);
+  toast(`Günün tahtası · ${new Date(d).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}`, "ok");
+}
+
 function openCode(code) {
   try {
     const inst = E.parseCode(ds, decodeURIComponent(String(code).trim()));
@@ -148,7 +165,17 @@ function newBoard() {
   const s = E.newState(E.serialize(inst), G.state.opts);
   s.score = [...G.state.score]; s.turnAt = Date.now();
   G.inst = inst; G.state = s;
-  closeAsk(); render(); broadcast();
+  resetBoardView(); render(null); broadcast();
+}
+
+// Tahta değişince (yeni tahta, rövanş) başlıkları ve geçmişi baştan kur
+function resetBoardView() {
+  closeAsk();
+  clearTimeout(resultTimer);
+  $("feed").innerHTML = "";
+  delete $("board").dataset.win;
+  if ($("dlgResult").open) $("dlgResult").close();
+  buildBoard();
 }
 
 function rematch() {
@@ -157,8 +184,7 @@ function rematch() {
   G.inst = inst;
   G.state = E.rematch(G.state, E.serialize(inst));
   G.state.turnAt = Date.now();
-  $("dlgResult").close();
-  closeAsk(); render(); broadcast();
+  resetBoardView(); render(null); broadcast();
 }
 
 // ---------- Online ----------
@@ -166,22 +192,25 @@ async function hostRoom() {
   homeErr("");
   stopNet();
   const inst = freshInst();
+  const opts = optsFromForm();
+  const on = {
+    message: m => { if (G?.link) onHostMsg(m); },
+    "peer-left": () => setNet("Rakibin bağlantısı koptu, bekleniyor…", "warn"),
+    "peer-join": () => setNet("", ""),
+    error: e => setNet(e.message, "warn"),
+  };
   let code, link;
   for (let i = 0; i < 4; i++) {
     code = newRoomCode();
-    try { link = await withBusy($("btnHost"), "Oda açılıyor…", () => openRoom({ role: "host", code })); break; }
+    try { link = await withBusy($("btnHost"), "Oda açılıyor…", () => openRoom({ role: "host", code, on })); break; }
     catch (e) { if (e.code !== "taken") return homeErr(e.message); }
   }
   if (!link) return homeErr("Oda açılamadı, tekrar deneyin.");
-  G = { mode: "host", code, link, inst, me: 0, names: [myName(), "Rakip"], state: E.newState(E.serialize(inst), optsFromForm()), started: false };
+  G = { mode: "host", code, link, inst, me: 0, names: [myName(), "Rakip"], state: E.newState(E.serialize(inst), opts), started: false };
   $("lobbyCode").textContent = code;
   $("lobbyStatus").textContent = "Rakip bekleniyor…";
   history.replaceState(null, "", location.pathname);
   show("vLobby");
-  link.on("message", onHostMsg);
-  link.on("peer-left", () => { setNet("Rakibin bağlantısı koptu, bekleniyor…", "warn"); });
-  link.on("peer-join", () => setNet("", ""));
-  link.on("error", e => setNet(e.message, "warn"));
 }
 
 function onHostMsg(m) {
@@ -189,12 +218,13 @@ function onHostMsg(m) {
   if (m.k === "hello") {
     if (m.proto !== PROTO) { G.link.send({ k: "bye", why: "Sürüm uyuşmuyor, sayfayı yenileyin." }); return; }
     if (m.data !== ds.built) toast("Rakibin veri sürümü farklı; sayfayı yenilemesi iyi olur.");
-    G.names[1] = String(m.name || "Rakip").slice(0, 16);
+    G.names[1] = String(m.name || "Rakip").slice(0, 16) || "Rakip";
     if (!G.started) { G.started = true; G.state.turnAt = Date.now(); enterGame(); }
     else render();
     broadcast();
-  } else if (m.k === "act" && m.a) {
-    const r = E.apply(ds, G.inst, G.state, { ...m.a, s: 1 }, Date.now());
+  } else if (m.k === "act" && m.a && typeof m.a === "object") {
+    const a = { t: String(m.a.t), cell: m.a.cell, p: typeof m.a.p === "string" ? m.a.p : null, s: 1 };
+    const r = E.apply(ds, G.inst, G.state, a, Date.now());
     if (r.error) { G.link.send({ k: "err", msg: r.error }); return; }
     commit(r.state);
   } else if (m.k === "rematch") {
@@ -204,36 +234,57 @@ function onHostMsg(m) {
   }
 }
 
+let joinWatch = null;
 async function joinRoom() {
   homeErr("");
   const code = cleanCode($("joinCode").value);
   if (code.length < 4) return homeErr("Davet kodunu gir.");
   stopNet();
-  let link;
-  try { link = await withBusy($("joinForm").querySelector("button"), "Bağlanıyor…", () => openRoom({ role: "guest", code })); }
-  catch (e) { return homeErr(e.message); }
-  G = { mode: "guest", code, link, inst: null, me: 1, names: ["Rakip", myName()], state: null };
+  // G, bağlantıdan önce kurulur: el sıkışmada gelen ilk durum mesajı kaybolmaz
+  const me = { mode: "guest", code, link: null, inst: null, me: 1, names: ["Rakip", myName()], state: null };
+  G = me;
+  const on = {
+    message: m => { if (G === me) onGuestMsg(m); },
+    "peer-join": l => { if (G !== me) return; setNet("", ""); l.send({ k: "hello", proto: PROTO, name: myName(), data: ds.built }); },
+    "peer-left": () => { if (G === me) setNet("Ev sahibiyle bağlantı koptu, yeniden deneniyor…", "warn"); },
+    error: e => { if (G !== me) return; if (!me.state) { homeErr(e.message); leave(true); } else setNet(e.message, "warn"); },
+  };
+  try { me.link = await withBusy($("joinForm").querySelector("button"), "Bağlanıyor…", () => openRoom({ role: "guest", code, on })); }
+  catch (e) { if (G === me) G = null; return homeErr(e.message); }
+  if (G !== me) { me.link.close(); return; }
   history.replaceState(null, "", location.pathname + "?oda=" + code);
-  link.on("message", onGuestMsg);
-  link.on("peer-join", () => { setNet("", ""); link.send({ k: "hello", proto: PROTO, name: myName(), data: ds.built }); });
-  link.on("peer-left", () => setNet("Ev sahibiyle bağlantı koptu, yeniden deneniyor…", "warn"));
-  link.on("error", e => setNet(e.message, "warn"));
-  link.send({ k: "hello", proto: PROTO, name: myName(), data: ds.built });
-  setTimeout(() => { if (G?.link === link && !G.state) homeErr("Ev sahibinden yanıt gelmedi."); }, 8000);
+  clearTimeout(joinWatch);
+  joinWatch = setTimeout(() => { if (G === me && !me.state) homeErr("Ev sahibinden yanıt gelmedi. Kod doğru mu?"); }, 9000);
+}
+
+// Uzaktan gelen durumu doğrula: biçim bozuksa ya da taraf değerleri 0/1 değilse reddet
+function validState(s) {
+  const side = x => x === 0 || x === 1;
+  if (!s || typeof s !== "object" || typeof s.code !== "string") return false;
+  if (!Array.isArray(s.board) || s.board.length !== E.CELLS || !Array.isArray(s.used) || s.used.length !== E.CELLS) return false;
+  if (!side(s.turn) || !Array.isArray(s.score) || s.score.length !== 2 || !s.score.every(Number.isFinite)) return false;
+  if (!(s.winner === null || side(s.winner) || s.winner === "draw")) return false;
+  if (s.group != null && !(Array.isArray(s.group) && s.group.every(Number.isInteger))) return false;
+  for (const c of s.board) if (c !== null && !(typeof c === "object" && side(c.s) && typeof c.p === "string")) return false;
+  if (s.last != null && !(typeof s.last === "object" && side(s.last.s))) return false;
+  return true;
 }
 
 function onGuestMsg(m) {
   if (!m || typeof m !== "object") return;
   if (m.k === "state") {
-    clockSkew = Date.now() - m.now;
+    if (!validState(m.state) || !Array.isArray(m.names)) return;
+    clockSkew = Number.isFinite(m.now) ? Date.now() - m.now : 0;
     const first = !G.state;
     const codeChanged = G.state?.code !== m.state.code;
     try { if (codeChanged) G.inst = E.parseCode(ds, m.state.code); }
     catch (e) { toast("Tahta açılamadı: " + e.message, "err"); return; }
     const prev = G.state;
-    G.state = m.state; G.names = m.names;
+    G.state = m.state;
+    G.names = [String(m.names[0] ?? "Rakip").slice(0, 16), String(m.names[1] ?? "Sen").slice(0, 16)];
     if (first) enterGame();
-    else { if (codeChanged) { closeAsk(); $("dlgResult").open && $("dlgResult").close(); } render(prev); }
+    else if (codeChanged) { resetBoardView(); render(null); }
+    else render(prev);
   } else if (m.k === "err") toast(m.msg, "err");
   else if (m.k === "full") { homeErr("Bu oda dolu."); leave(true); }
   else if (m.k === "bye") { homeErr(m.why || "Oda kapandı."); leave(true); }
@@ -247,7 +298,9 @@ function broadcast() {
 function setNet(msg, kind) { const n = $("netState"); n.textContent = msg; n.className = "netState " + (kind || ""); }
 function stopNet() { if (G?.link) { try { G.link.close(); } catch { /* yoksay */ } } }
 function leave(silent) {
-  stopNet(); clearInterval(tickTimer); G = null; sel = null;
+  stopNet(); clearInterval(tickTimer); clearTimeout(resultTimer); clearTimeout(joinWatch);
+  closeAsk(); setNet("", "");
+  G = null; sel = null;
   history.replaceState(null, "", location.pathname);
   if ($("dlgResult").open) $("dlgResult").close();
   show("vHome");
@@ -330,6 +383,7 @@ function surname(n) {
 }
 
 function jersey(side) {
+  side = side === 1 ? 1 : 0;
   return `<svg class="jersey j${side}" viewBox="0 0 40 36" aria-hidden="true"><path d="M13 2 L6 5 L1 13 L7 16 L9 13 L9 34 L31 34 L31 13 L33 16 L39 13 L34 5 L27 2 Q20 8 13 2 Z"/></svg>`;
 }
 
@@ -358,13 +412,16 @@ function render(prev) {
       el.innerHTML = `<span class="plus">+</span>`;
     }
     el.disabled = s.winner !== null;
+    const crit = E.describeCell(ds, G.inst, i).join(", ");
+    const owner = v ? `${G.names[v.s]}: ${ds.byId.get(v.p)?.n || ""}` : "boş";
+    el.setAttribute("aria-label", `${cellName(i)} · ${crit} · ${owner}`);
   }
   if (s.group) markGroup(s.group);
 
   // Olay akışı
   if (s.last && (!prev || prev.moves !== s.moves)) feed(s.last);
   // Sonuç
-  if (s.winner !== null && (!prev || prev.winner === null)) setTimeout(showResult, 650);
+  if (s.winner !== null && prev && prev.winner === null) { clearTimeout(resultTimer); resultTimer = setTimeout(() => { if (G?.state?.winner !== null) showResult(); }, 650); }
   if (s.winner === null && $("dlgResult").open) $("dlgResult").close();
   $("btnPass").disabled = !myTurn();
   tick();
@@ -378,6 +435,7 @@ function markGroup(g) {
 
 const REASON = { nofit: "şartları sağlamıyor", usedHere: "bu karede zaten kullanıldı", usedGlobal: "bu oyunda zaten kullanıldı" };
 function feed(ev) {
+  ev = { ...ev, s: ev.s === 1 ? 1 : 0, cell: Number.isInteger(ev.cell) && ev.cell >= 0 && ev.cell < E.CELLS ? ev.cell : null };
   const nm = G.names[ev.s];
   const p = ev.p ? ds.byId.get(ev.p)?.n : "";
   let t = "";
@@ -395,6 +453,7 @@ function feed(ev) {
   if (ev.kind === "miss" && (G.mode === "local" || ev.s === G.me)) toast(`${p}: ${REASON[ev.reason] || "geçersiz"}`, "err");
   if (ev.cell != null) { const c = $("cell" + ev.cell); c?.classList.add(ev.kind === "miss" ? "shake" : "pop"); setTimeout(() => c?.classList.remove("shake", "pop"), 600); }
 }
+const cellName = i => `${["A", "B", "C", "D"][i % 4]}${Math.floor(i / 4) + 1}`;
 const cellTag = i => `<span class="ctag">${["A", "B", "C", "D"][i % 4]}${Math.floor(i / 4) + 1}</span>`;
 
 function showResult() {

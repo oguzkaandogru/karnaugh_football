@@ -278,6 +278,7 @@ export function freshLeft(ds, inst, st) {
 export function apply(ds, inst, state, a, now = Date.now()) {
   if (state.winner !== null) return { state, error: "Oyun bitti." };
   if (a.s !== state.turn) return { state, error: "Sıra sende değil." };
+  if (a.t === "timeout" && state.opts.timer && now - state.turnAt < state.opts.timer * 1000 - 1500) return { state, error: "Süre dolmadı." };
   const st = clone(state);
   const next = (last) => { st.last = last; st.turn = 1 - st.turn; st.turnAt = now; st.moves++; return { state: st }; };
 
@@ -286,7 +287,7 @@ export function apply(ds, inst, state, a, now = Date.now()) {
   if (a.t !== "guess") return { state, error: "Bilinmeyen eylem." };
 
   const i = a.cell;
-  if (!(i >= 0 && i < CELLS)) return { state, error: "Geçersiz kare." };
+  if (!Number.isInteger(i) || i < 0 || i >= CELLS) return { state, error: "Geçersiz kare." };
   const cur = st.board[i];
   if (cur && cur.s === a.s) return { state, error: "Bu kare zaten senin." };
   if (cur && !st.opts.steal) return { state, error: "Çalma kapalı." };

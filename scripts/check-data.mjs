@@ -39,13 +39,15 @@ const FACTS = [
   ["Q11571", "Cristiano Ronaldo", { l: ["en", "es", "it"], t: ["ucl", "euro", "c_en", "c_es", "c_it"] }],
   ["Q615", "Lionel Messi", { l: ["es", "fr"], t: ["ucl", "wc", "copa", "c_es", "c_fr"] }],
   ["Q1835", "Zinedine Zidane", { l: ["fr", "it", "es"], t: ["ucl", "wc", "euro", "c_it", "c_es"] }],
-  ["Q49481", "Gheorghe Hagi", { l: ["es", "tr"], t: ["uel", "c_tr"] }],
-  ["Q193449", "Alex de Souza", { l: ["tr"], t: ["c_tr"] }],
-  ["Q172476", "Didier Drogba", { l: ["en", "fr", "tr"], t: ["ucl", "c_en", "c_tr"] }],
-  ["Q31015", "Wesley Sneijder", { l: ["es", "it", "tr"], t: ["ucl", "c_it", "c_es", "c_tr"] }],
-  ["Q131776", "Andrea Pirlo", { l: ["it"], t: ["ucl", "wc", "c_it"] }],
-  ["Q177223", "Robin van Persie", { l: ["en", "tr"], t: ["c_en"] }],
-  ["Q317521", "Thierry Henry", { l: ["en", "es", "fr", "it"], t: ["ucl", "wc", "euro", "c_en", "c_es"] }],
+  ["Q189892", "Gheorghe Hagi", { l: ["es", "tr"], t: ["uel", "c_tr"] }],
+  ["Q48892", "Didier Drogba", { l: ["en", "fr", "tr"], t: ["ucl", "c_en", "c_tr"] }],
+  ["Q124086", "Wesley Sneijder", { l: ["es", "it", "tr"], t: ["ucl", "c_it", "c_es", "c_tr"] }],
+  ["Q43926", "Andrea Pirlo", { l: ["it"], t: ["ucl", "wc", "c_it"] }],
+  ["Q2339", "Robin van Persie", { l: ["en", "tr"], t: ["c_en"] }],
+  ["Q45901", "Thierry Henry", { l: ["en", "es", "fr", "it"], t: ["ucl", "wc", "euro", "c_en", "c_es"] }],
+  ["Q39444", "Ronaldinho", { l: ["es", "it", "fr"], t: ["ucl", "wc", "copa", "c_es"] }],
+  ["Q487459", "Arda Turan", { l: ["tr", "es"], t: ["c_tr", "uel", "c_es"] }],
+  ["Q203749", "Fernando Muslera", { l: ["it", "tr"], t: ["c_tr", "copa"] }],
 ];
 for (const [q, n, exp] of FACTS) {
   const p = byId.get(q);

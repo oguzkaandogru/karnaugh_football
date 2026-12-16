@@ -117,16 +117,14 @@ async function buildSeasons() {
 }
 
 // ---------- 2. Kulüp kadroları ----------
+// Her kulüp ayrı sorgu: önbellek kulüp bazında kalır, kulüp eklenince yalnızca o çekilir.
 async function squads(clubQids) {
   log(`2/5 kadrolar (${clubQids.length} kulüp)`);
   const stints = []; // {p, club, s, e, apps}
-  const batches = [];
-  for (let i = 0; i < clubQids.length; i += 4) batches.push(clubQids.slice(i, i + 4));
   let done = 0;
-  await pool(batches, 2, async b => {
-    const rows = await sparql(`SELECT ?club ?p ?st ?sp ?en ?ep ?apps WHERE {
-      VALUES ?club { ${b.map(q => "wd:" + q).join(" ")} }
-      ?p p:P54 ?s. ?s ps:P54 ?club.
+  await pool([...clubQids].sort(), 3, async club => {
+    const rows = await sparql(`SELECT ?p ?st ?sp ?en ?ep ?apps WHERE {
+      ?p p:P54 ?s. ?s ps:P54 wd:${club}.
       ?p wdt:P106 wd:Q937857.
       OPTIONAL { ?s pqv:P580 ?sv. ?sv wikibase:timeValue ?st; wikibase:timePrecision ?sp. }
       OPTIONAL { ?s pqv:P582 ?ev. ?ev wikibase:timeValue ?en; wikibase:timePrecision ?ep. }
@@ -134,48 +132,75 @@ async function squads(clubQids) {
     }`);
     for (const r of rows) {
       stints.push({
-        p: r.p, club: r.club,
+        p: r.p, club,
         s: parseTime(r.st, r.sp, false),
         e: parseTime(r.en, r.ep, true),
         apps: r.apps != null ? +r.apps : null,
       });
     }
-    if (++done % 20 === 0) log(`   ${done}/${batches.length} parti`);
+    if (++done % 50 === 0) log(`   ${done}/${clubQids.length} kulüp`);
   });
   return stints;
 }
 
 // ---------- 3. Oyuncu bilgileri ----------
+// Oyuncu bazında kalıcı depo (.cache/players-info.json): yalnızca eksik oyuncular sorgulanır.
+const STORE = path.join(import.meta.dirname, ".cache", "players-info.json");
 async function playerInfo(qids) {
-  log(`3/5 oyuncu bilgileri (${qids.length})`);
-  const info = new Map();
+  const fresh = Number(process.env.KAREAS_CACHE_TTL_H ?? 1) === 0;
+  const store = !fresh && fs.existsSync(STORE) ? JSON.parse(fs.readFileSync(STORE, "utf8")) : {};
+  const missing = qids.filter(q => !store[q]);
+  log(`3/5 oyuncu bilgileri (${qids.length}, sorgulanacak ${missing.length})`);
   const batches = [];
-  for (let i = 0; i < qids.length; i += 250) batches.push(qids.slice(i, i + 250));
-  const posVals = Object.entries(REF.POSITIONS);
+  for (let i = 0; i < missing.length; i += 250) batches.push(missing.slice(i, i + 250));
   let done = 0;
-  await pool(batches, 2, async b => {
+  const save = () => fs.writeFileSync(STORE, JSON.stringify(store));
+  await pool(batches, 3, async b => {
     const V = b.map(q => "wd:" + q).join(" ");
-    const [base, alias, nat, pos] = await Promise.all([
-      sparql(`SELECT ?p ?en ?tr ?born ?sl WHERE { VALUES ?p { ${V} }
+    const base = await sparql(`SELECT ?p ?en ?tr ?born ?sl WHERE { VALUES ?p { ${V} }
         OPTIONAL { ?p rdfs:label ?en FILTER(LANG(?en)="en") }
         OPTIONAL { ?p rdfs:label ?tr FILTER(LANG(?tr)="tr") }
         OPTIONAL { ?p wdt:P569 ?born }
-        OPTIONAL { ?p wikibase:sitelinks ?sl } }`),
-      sparql(`SELECT ?p ?a WHERE { VALUES ?p { ${V} } ?p skos:altLabel ?a FILTER(LANG(?a) IN ("en","tr","es","pt","it","de","fr")) }`),
-      sparql(`SELECT ?p ?c ?kind WHERE { VALUES ?p { ${V} }
-        { ?p wdt:P1532 ?c BIND("sport" AS ?kind) } UNION { ?p wdt:P27 ?c BIND("cit" AS ?kind) } }`),
-      sparql(`SELECT DISTINCT ?p ?base WHERE { VALUES ?p { ${V} } VALUES ?base { ${posVals.map(x => "wd:" + x[1]).join(" ")} }
-        ?p wdt:P413 ?pos. ?pos wdt:P279* ?base. }`),
-    ]);
+        OPTIONAL { ?p wikibase:sitelinks ?sl } }`);
+    const alias = await sparql(`SELECT ?p ?a WHERE { VALUES ?p { ${V} } ?p skos:altLabel ?a FILTER(LANG(?a) IN ("en","tr","es","pt","it","de","fr")) }`);
+    const nat = await sparql(`SELECT ?p ?c ?kind WHERE { VALUES ?p { ${V} }
+        { ?p wdt:P1532 ?c BIND("sport" AS ?kind) } UNION { ?p wdt:P27 ?c BIND("cit" AS ?kind) }
+        UNION { ?p wdt:P54 ?c. ?c wdt:P31 wd:Q6979593. BIND("nt" AS ?kind) }
+        UNION { ?p wdt:P413 ?c BIND("pos" AS ?kind) } }`);
+    const part = {};
+    for (const q of b) part[q] = { en: null, tr: null, born: null, sl: 0, al: [], sport: [], cit: [], nt: [], pos: [] };
     for (const r of base) {
-      if (info.has(r.p)) continue;
-      info.set(r.p, { en: r.en, tr: r.tr, born: r.born ? +r.born.slice(0, 4) : null, sl: +r.sl || 0, al: new Set(), sport: [], cit: [], pos: new Set() });
+      const x = part[r.p]; if (!x) continue;
+      x.en ||= r.en || null; x.tr ||= r.tr || null;
+      if (r.born && !x.born) x.born = +r.born.slice(0, 4) || null;
+      x.sl = Math.max(x.sl, +r.sl || 0);
     }
-    for (const r of alias) info.get(r.p)?.al.add(r.a);
-    for (const r of nat) { const x = info.get(r.p); if (x && !x[r.kind].includes(r.c)) x[r.kind].push(r.c); }
-    for (const r of pos) { const k = posVals.find(x => x[1] === r.base)?.[0]; if (k) info.get(r.p)?.pos.add(k); }
-    if (++done % 10 === 0) log(`   ${done}/${batches.length} parti`);
+    for (const r of alias) if (part[r.p] && !part[r.p].al.includes(r.a)) part[r.p].al.push(r.a);
+    for (const r of nat) { const x = part[r.p]; if (x && !x[r.kind].includes(r.c)) x[r.kind].push(r.c); }
+    Object.assign(store, part);
+    if (++done % 10 === 0) { log(`   ${done}/${batches.length} parti`); save(); }
   });
+  save();
+
+  // Mevki öğeleri → 4 ana mevki (bir kez, tüm farklı değerler için)
+  const posItems = [...new Set(qids.flatMap(q => store[q]?.pos || []))];
+  const posMap = new Map();
+  for (let i = 0; i < posItems.length; i += 200) {
+    const rows = await sparql(`SELECT ?pos ?base WHERE { VALUES ?pos { ${posItems.slice(i, i + 200).map(x => "wd:" + x).join(" ")} }
+      VALUES ?base { ${Object.values(REF.POSITIONS).map(x => "wd:" + x).join(" ")} } ?pos wdt:P279* ?base. }`);
+    for (const r of rows) {
+      const k = Object.keys(REF.POSITIONS).find(k => REF.POSITIONS[k] === r.base);
+      if (!posMap.has(r.pos)) posMap.set(r.pos, new Set());
+      posMap.get(r.pos).add(k);
+    }
+  }
+  const info = new Map();
+  for (const q of qids) {
+    const x = store[q]; if (!x) continue;
+    const pos = new Set();
+    for (const v of x.pos) for (const k of posMap.get(v) || []) pos.add(k);
+    info.set(q, { ...x, al: new Set(x.al), pos });
+  }
   return info;
 }
 
@@ -276,17 +301,8 @@ async function main() {
   // Tarihsiz dönemleri olan oyuncular için doğum yılı lazım → önce tüm adayların bilgisini çek
   const info = await playerInfo([...byPlayer.keys()]);
   const ntc = await nationalTeamCountries();
-  const ntStints = new Map(); // oyuncu → milli takım ülkesi (A takım)
-  {
-    // milli takım dönemlerini ayrı sorgu ile (yalnızca adaylar)
-    const ids = [...byPlayer.keys()];
-    const ntVals = [...ntc.keys()];
-    for (let i = 0; i < ids.length; i += 400) {
-      const rows = await sparql(`SELECT ?p ?t WHERE { VALUES ?p { ${ids.slice(i, i + 400).map(q => "wd:" + q).join(" ")} } ?p wdt:P54 ?t. ?t wdt:P31 wd:Q6979593. }`);
-      for (const r of rows) if (ntc.has(r.t) && !ntStints.has(r.p)) ntStints.set(r.p, ntc.get(r.t));
-    }
-    void ntVals;
-  }
+  const ntStints = new Map(); // oyuncu → A milli takımının ülkesi
+  for (const [pid, x] of info) for (const t of x.nt || []) if (ntc.has(t)) { ntStints.set(pid, ntc.get(t)); break; }
 
   // Lig katılımı: dönem, kulübün o ligdeki bir sezonuyla ≥45 gün örtüşüyorsa
   function leaguesOf(st, born) {
