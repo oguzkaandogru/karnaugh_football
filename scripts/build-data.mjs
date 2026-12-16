@@ -1,0 +1,423 @@
+#!/usr/bin/env node
+// ============================================================
+// Kare As: veri üretimi
+// Wikidata + Wikipedia'dan oyuncu veritabanını üretir ve
+// data/players.json olarak yazar. Ziyaretçi tarayıcısı hiçbir
+// zaman Wikidata'ya gitmez; site yalnızca bu statik dosyayı okur.
+//
+//   node scripts/build-data.mjs            # tam üretim
+//   KAREAS_CACHE_TTL_H=0 node scripts/...   # önbelleği yok say
+//
+// Adımlar:
+//  1. Lig sezonları → hangi kulüp hangi sezon hangi ligdeydi
+//     (Wikidata P1923, eksik sezonlar Wikipedia tablolarından)
+//  2. Kulüp kadroları (P54 + başlangıç/bitiş tarihi, hassasiyetiyle)
+//  3. Oyuncu bilgileri (isim, takma adlar, milliyet, mevki, doğum yılı, popülerlik)
+//  4. Kupalar: lig şampiyonluğu + Avrupa kupaları tarih kesişiminden,
+//     milli turnuvalar Wikipedia kazanan kadrolarından
+//  5. Kalite raporu → data/report.json
+// ============================================================
+import fs from "node:fs";
+import path from "node:path";
+import { sparql, titlesToQids, wikitext, pool } from "./lib/net.mjs";
+import * as REF from "./reference.mjs";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const OUT = path.join(ROOT, "data");
+fs.mkdirSync(OUT, { recursive: true });
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const report = { warnings: [], seasons: {}, trophies: {}, counts: {} };
+const warn = m => { report.warnings.push(m); console.warn("  ! " + m); };
+
+// ---------- Tarih yardımcıları ----------
+// Wikidata zaman değeri + hassasiyet → [gün başlangıcı, gün sonu] (ms)
+// Yalnızca yıl biliniyorsa: başlangıç 1 Temmuz, bitiş 30 Haziran
+// (yaz transfer dönemi en olası an). Ay biliniyorsa ayın ortası.
+function parseTime(v, prec, isEnd) {
+  if (!v) return null;
+  const m = /^([+-]?\d+)-(\d\d)-(\d\d)/.exec(v);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  const p = +prec || 11;
+  if (p <= 9) return Date.UTC(y, isEnd ? 5 : 6, isEnd ? 30 : 1);
+  if (p === 10) return Date.UTC(y, mo - 1, 15);
+  return Date.UTC(y, mo - 1, d);
+}
+const seasonWindow = endYear => [Date.UTC(endYear - 1, 7, 1), Date.UTC(endYear, 4, 31)];
+const DAY = 864e5;
+
+// ---------- 1. Lig sezonları ----------
+async function wdSeasons() {
+  const vals = Object.values(REF.LEAGUES).map(l => "wd:" + l.qid).join(" ");
+  const rows = await sparql(`SELECT ?lg ?s ?st ?t ?title WHERE {
+    VALUES ?lg { ${vals} } ?s wdt:P3450 ?lg; wdt:P580 ?st.
+    OPTIONAL { ?s wdt:P1923 ?t. }
+    OPTIONAL { ?a schema:about ?s; schema:isPartOf <https://en.wikipedia.org/>; schema:name ?title. }
+  }`);
+  const map = new Map(); // `${lg}:${endYear}` → {title, teams:Set}
+  for (const r of rows) {
+    const lg = Object.keys(REF.LEAGUES).find(k => REF.LEAGUES[k].qid === r.lg);
+    const end = +r.st.slice(0, 4) + 1;
+    const k = `${lg}:${end}`;
+    if (!map.has(k)) map.set(k, { title: r.title, teams: new Set() });
+    if (r.t) map.get(k).teams.add(r.t);
+    if (r.title && !map.get(k).title) map.get(k).title = r.title;
+  }
+  return map;
+}
+
+// Wikipedia sezon sayfasındaki puan tablosundan takım bağlantıları
+async function wikiSeasonTeams(title) {
+  const w = await wikitext(title);
+  if (!w) return [];
+  const names = [...w.matchAll(/\|\s*name_[^\s=|]+\s*=\s*(?:\{\{[^}]*\}\}\s*)?\[\[([^\]|#]+)/g)].map(m => m[1].trim());
+  if (names.length) return [...new Set(names)];
+  // Eski biçim: {{Fb cl2 team |p=1 |t=[[Kulüp]] ...}}
+  const old = [...w.matchAll(/\{\{\s*Fb cl2? team[^}]*?\|\s*t\s*=\s*(?:\{\{[^}]*\}\}\s*)?\[\[([^\]|#]+)/gi)].map(m => m[1].trim());
+  return [...new Set(old)];
+}
+
+async function buildSeasons() {
+  log("1/5 lig sezonları");
+  const wd = await wdSeasons();
+  const seasons = {}; // lg → endYear → Set(qid)
+  const titlesToResolve = [];
+  const pending = [];
+  for (const [lg, L] of Object.entries(REF.LEAGUES)) {
+    seasons[lg] = {};
+    for (let y = REF.FIRST_SEASON_END; y <= REF.LAST_SEASON_END; y++) {
+      const e = wd.get(`${lg}:${y}`);
+      const teams = new Set(e?.teams || []);
+      seasons[lg][y] = teams;
+      if (teams.size < L.size[0]) pending.push({ lg, y, title: e?.title || L.wiki(y), have: teams.size });
+    }
+  }
+  await pool(pending, 4, async p => {
+    let names = await wikiSeasonTeams(p.title);
+    if (!names.length && p.title !== REF.LEAGUES[p.lg].wiki(p.y)) names = await wikiSeasonTeams(REF.LEAGUES[p.lg].wiki(p.y));
+    p.names = names;
+    titlesToResolve.push(...names);
+  });
+  const q = await titlesToQids(titlesToResolve);
+  for (const p of pending) {
+    for (const n of p.names || []) if (q.get(n)) seasons[p.lg][p.y].add(q.get(n));
+    const got = seasons[p.lg][p.y].size;
+    report.seasons[`${p.lg}:${p.y}`] = { source: "wikipedia", wikidata: p.have, final: got };
+    if (got < REF.LEAGUES[p.lg].size[0] && p.y < REF.LAST_SEASON_END) warn(`${p.lg} ${p.y}: yalnızca ${got} takım bulundu (${p.title})`);
+  }
+  // Devam eden sezon eksikse: kulübün güncel ligi (P118) ile tamamla
+  for (const [lg, L] of Object.entries(REF.LEAGUES)) {
+    const y = REF.LAST_SEASON_END;
+    if (seasons[lg][y].size >= L.size[0]) continue;
+    const rows = await sparql(`SELECT ?c WHERE { ?c wdt:P118 wd:${L.qid}; wdt:P31/wdt:P279* wd:Q476028. MINUS { ?c wdt:P576 [] } }`);
+    for (const r of rows) seasons[lg][y].add(r.c);
+    report.seasons[`${lg}:${y}`] = { ...(report.seasons[`${lg}:${y}`] || {}), currentLeagueFill: rows.length, final: seasons[lg][y].size };
+  }
+  return seasons;
+}
+
+// ---------- 2. Kulüp kadroları ----------
+async function squads(clubQids) {
+  log(`2/5 kadrolar (${clubQids.length} kulüp)`);
+  const stints = []; // {p, club, s, e, apps}
+  const batches = [];
+  for (let i = 0; i < clubQids.length; i += 4) batches.push(clubQids.slice(i, i + 4));
+  let done = 0;
+  await pool(batches, 2, async b => {
+    const rows = await sparql(`SELECT ?club ?p ?st ?sp ?en ?ep ?apps WHERE {
+      VALUES ?club { ${b.map(q => "wd:" + q).join(" ")} }
+      ?p p:P54 ?s. ?s ps:P54 ?club.
+      ?p wdt:P106 wd:Q937857.
+      OPTIONAL { ?s pqv:P580 ?sv. ?sv wikibase:timeValue ?st; wikibase:timePrecision ?sp. }
+      OPTIONAL { ?s pqv:P582 ?ev. ?ev wikibase:timeValue ?en; wikibase:timePrecision ?ep. }
+      OPTIONAL { ?s pq:P1350 ?apps. }
+    }`);
+    for (const r of rows) {
+      stints.push({
+        p: r.p, club: r.club,
+        s: parseTime(r.st, r.sp, false),
+        e: parseTime(r.en, r.ep, true),
+        apps: r.apps != null ? +r.apps : null,
+      });
+    }
+    if (++done % 20 === 0) log(`   ${done}/${batches.length} parti`);
+  });
+  return stints;
+}
+
+// ---------- 3. Oyuncu bilgileri ----------
+async function playerInfo(qids) {
+  log(`3/5 oyuncu bilgileri (${qids.length})`);
+  const info = new Map();
+  const batches = [];
+  for (let i = 0; i < qids.length; i += 250) batches.push(qids.slice(i, i + 250));
+  const posVals = Object.entries(REF.POSITIONS);
+  let done = 0;
+  await pool(batches, 2, async b => {
+    const V = b.map(q => "wd:" + q).join(" ");
+    const [base, alias, nat, pos] = await Promise.all([
+      sparql(`SELECT ?p ?en ?tr ?born ?sl WHERE { VALUES ?p { ${V} }
+        OPTIONAL { ?p rdfs:label ?en FILTER(LANG(?en)="en") }
+        OPTIONAL { ?p rdfs:label ?tr FILTER(LANG(?tr)="tr") }
+        OPTIONAL { ?p wdt:P569 ?born }
+        OPTIONAL { ?p wikibase:sitelinks ?sl } }`),
+      sparql(`SELECT ?p ?a WHERE { VALUES ?p { ${V} } ?p skos:altLabel ?a FILTER(LANG(?a) IN ("en","tr","es","pt","it","de","fr")) }`),
+      sparql(`SELECT ?p ?c ?kind WHERE { VALUES ?p { ${V} }
+        { ?p wdt:P1532 ?c BIND("sport" AS ?kind) } UNION { ?p wdt:P27 ?c BIND("cit" AS ?kind) } }`),
+      sparql(`SELECT DISTINCT ?p ?base WHERE { VALUES ?p { ${V} } VALUES ?base { ${posVals.map(x => "wd:" + x[1]).join(" ")} }
+        ?p wdt:P413 ?pos. ?pos wdt:P279* ?base. }`),
+    ]);
+    for (const r of base) {
+      if (info.has(r.p)) continue;
+      info.set(r.p, { en: r.en, tr: r.tr, born: r.born ? +r.born.slice(0, 4) : null, sl: +r.sl || 0, al: new Set(), sport: [], cit: [], pos: new Set() });
+    }
+    for (const r of alias) info.get(r.p)?.al.add(r.a);
+    for (const r of nat) { const x = info.get(r.p); if (x && !x[r.kind].includes(r.c)) x[r.kind].push(r.c); }
+    for (const r of pos) { const k = posVals.find(x => x[1] === r.base)?.[0]; if (k) info.get(r.p)?.pos.add(k); }
+    if (++done % 10 === 0) log(`   ${done}/${batches.length} parti`);
+  });
+  return info;
+}
+
+// Milli takım QID → ülke QID (P1532 yoksa oyuncunun A milli takımından)
+async function nationalTeamCountries() {
+  const rows = await sparql(`SELECT ?t ?c WHERE { ?t wdt:P31 wd:Q6979593; wdt:P17 ?c. FILTER NOT EXISTS { ?t wdt:P2094 ?cat. VALUES ?cat { wd:Q15903 wd:Q20984 } } }`);
+  const m = new Map();
+  for (const r of rows) if (!m.has(r.t)) m.set(r.t, r.c);
+  return m;
+}
+
+// ---------- 4. Milli turnuva kadroları ----------
+function sectionText(w, heading) {
+  const re = new RegExp(`^(=+)\\s*(?:\\{\\{[^}]*\\}\\}\\s*)?\\[?\\[?${heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\|[^\\]]*)?\\]?\\]?\\s*\\1\\s*$`, "m");
+  const m = re.exec(w);
+  if (!m) return null;
+  const level = m[1].length;
+  const rest = w.slice(m.index + m[0].length);
+  const next = new RegExp(`^={2,${level}}[^=]`, "m").exec(rest);
+  return next ? rest.slice(0, next.index) : rest;
+}
+
+async function eventWinnerName(eventTitle) {
+  const q = await titlesToQids([eventTitle]);
+  const qid = q.get(eventTitle);
+  if (!qid) return null;
+  const rows = await sparql(`SELECT ?wTitle WHERE { wd:${qid} wdt:P1346 ?w. ?a schema:about ?w; schema:isPartOf <https://en.wikipedia.org/>; schema:name ?wTitle. }`);
+  return rows[0]?.wTitle || null;
+}
+
+async function intlSquads() {
+  log("4/5 milli turnuva kazanan kadroları");
+  const out = []; // {key, year, qids}
+  for (const t of REF.INTL_TOURNAMENTS) {
+    let section = t.section;
+    if (!section) {
+      const w = await eventWinnerName(t.event);
+      // "Spain national football team" → "Spain"
+      section = w ? w.replace(/ (men's )?national (association )?football team$/i, "") : null;
+      if (!section) { warn(`${t.key} ${t.year}: kazanan Wikidata'da yok, atlandı`); continue; }
+      report.trophies[`${t.key}:${t.year}:winner`] = section;
+    }
+    const w = await wikitext(t.page);
+    const sec = sectionText(w, section);
+    if (!sec) { warn(`${t.page}: '${section}' bölümü bulunamadı`); continue; }
+    const names = [...sec.matchAll(/\|\s*name\s*=\s*(?:\{\{[^}]*\}\}\s*)?\[\[([^\]|#]+)/g)].map(m => m[1].trim());
+    const q = await titlesToQids(names);
+    const qids = names.map(n => q.get(n)).filter(Boolean);
+    if (qids.length < 18) warn(`${t.page} ${section}: yalnızca ${qids.length} oyuncu çözüldü`);
+    report.trophies[`${t.key}:${t.year}`] = qids.length;
+    out.push({ key: t.key, year: t.year, qids });
+  }
+  return out;
+}
+
+// ---------- Ana akış ----------
+async function main() {
+  const seasons = await buildSeasons();
+
+  // Kulüp → [{lg, y}] üyelikleri
+  const membership = new Map();
+  for (const [lg, ys] of Object.entries(seasons))
+    for (const [y, set] of Object.entries(ys))
+      for (const c of set) {
+        if (!membership.has(c)) membership.set(c, []);
+        membership.get(c).push({ lg, y: +y });
+      }
+
+  // Kupa kulüplerini (6 lig dışı kazananlar dahil) çöz
+  const cupTitles = new Set();
+  for (const lg of Object.values(REF.LEAGUE_CHAMPIONS)) for (const t of Object.values(lg)) if (t) cupTitles.add(t);
+  for (const comp of Object.values(REF.EURO_CUPS)) for (const [t] of Object.values(comp)) cupTitles.add(t);
+  const cupQ = await titlesToQids([...cupTitles]);
+  for (const t of cupTitles) if (!cupQ.get(t)) warn(`kupa kulübü çözülemedi: ${t}`);
+
+  // Bilgi kesim tarihinden sonraki finaller
+  for (const L of REF.WINNER_LOOKUPS) {
+    const w = await eventWinnerName(L.winnerOf);
+    if (!w) { warn(`${L.comp} ${L.year}: kazanan bulunamadı`); continue; }
+    const q = await titlesToQids([w]);
+    if (q.get(w)) { REF.EURO_CUPS[L.comp][L.year] = [w, L.date]; cupQ.set(w, q.get(w)); report.trophies[`${L.comp}:${L.year}:winner`] = w; }
+  }
+
+  const allClubs = new Set([...membership.keys(), ...cupQ.values()]);
+  const stintsRaw = await squads([...allClubs]);
+
+  // Dönem filtresi: maç sayısı açıkça 0 ise at; tamamen 1992 öncesi dönemleri at
+  const minT = Date.UTC(REF.FIRST_SEASON_END - 1, 6, 1);
+  const stints = stintsRaw.filter(s => !(s.apps === 0) && !(s.e != null && s.e < minT));
+
+  // Oyuncuya göre grupla
+  const byPlayer = new Map();
+  for (const s of stints) {
+    if (!byPlayer.has(s.p)) byPlayer.set(s.p, []);
+    byPlayer.get(s.p).push(s);
+  }
+
+  // Tarihsiz dönemleri olan oyuncular için doğum yılı lazım → önce tüm adayların bilgisini çek
+  const info = await playerInfo([...byPlayer.keys()]);
+  const ntc = await nationalTeamCountries();
+  const ntStints = new Map(); // oyuncu → milli takım ülkesi (A takım)
+  {
+    // milli takım dönemlerini ayrı sorgu ile (yalnızca adaylar)
+    const ids = [...byPlayer.keys()];
+    const ntVals = [...ntc.keys()];
+    for (let i = 0; i < ids.length; i += 400) {
+      const rows = await sparql(`SELECT ?p ?t WHERE { VALUES ?p { ${ids.slice(i, i + 400).map(q => "wd:" + q).join(" ")} } ?p wdt:P54 ?t. ?t wdt:P31 wd:Q6979593. }`);
+      for (const r of rows) if (ntc.has(r.t) && !ntStints.has(r.p)) ntStints.set(r.p, ntc.get(r.t));
+    }
+    void ntVals;
+  }
+
+  // Lig katılımı: dönem, kulübün o ligdeki bir sezonuyla ≥45 gün örtüşüyorsa
+  function leaguesOf(st, born) {
+    const ls = new Set(), clubs = new Set();
+    for (const s of st) {
+      const mem = membership.get(s.club);
+      if (!mem) continue;
+      let sT = s.s, eT = s.e;
+      if (sT == null && eT == null) {
+        // Tarihsiz: yalnızca 1975+ doğumlularda, 18-36 yaş aralığıyla tahmin
+        if (!born || born < 1975) continue;
+        sT = Date.UTC(born + 18, 6, 1); eT = Date.UTC(born + 36, 5, 30);
+        s.approx = true;
+      }
+      if (sT == null) sT = eT - 365 * DAY;
+      if (eT == null) eT = Date.now();
+      let hit = false;
+      for (const { lg, y } of mem) {
+        const [a, b] = seasonWindow(y);
+        const ov = Math.min(b, eT) - Math.max(a, sT);
+        if (ov >= 45 * DAY) { ls.add(lg); hit = true; }
+      }
+      if (hit) clubs.add(s.club);
+    }
+    return { ls, clubs };
+  }
+
+  // Kadroda mıydı? (verilen günde dönem açık mı) — tarihsiz dönemler sayılmaz
+  const onDate = (st, club, t) => st.some(s => s.club === club && !s.approx && s.s != null && s.s <= t && (s.e == null || s.e >= t));
+
+  const intl = await intlSquads();
+  const intlBy = new Map();
+  for (const t of intl) for (const q of t.qids) {
+    if (!intlBy.has(q)) intlBy.set(q, new Set());
+    intlBy.get(q).add(t.key);
+  }
+
+  log("5/5 birleştirme");
+  const champQ = {};
+  for (const [lg, ys] of Object.entries(REF.LEAGUE_CHAMPIONS)) {
+    champQ[lg] = {};
+    for (const [y, t] of Object.entries(ys)) if (t && cupQ.get(t)) champQ[lg][y] = cupQ.get(t);
+  }
+
+  const players = [];
+  const clubIndex = new Map(); // qid → index
+  const clubList = [];
+  const natCounts = new Map();
+  for (const [pid, st] of byPlayer) {
+    const inf = info.get(pid);
+    if (!inf || !inf.en) continue;
+    const { ls, clubs } = leaguesOf(st, inf.born);
+    if (!ls.size) continue; // 6 ligde hiç oynamamış
+    const t = new Set();
+    for (const [lg, ys] of Object.entries(champQ))
+      for (const [y, club] of Object.entries(ys))
+        if (onDate(st, club, Date.UTC(+y, 4, 1))) t.add("c_" + lg);
+    for (const [comp, ys] of Object.entries(REF.EURO_CUPS))
+      for (const [y, [title, date]] of Object.entries(ys)) {
+        const club = cupQ.get(title);
+        if (club && onDate(st, club, Date.parse(date + "T12:00:00Z"))) t.add(comp);
+      }
+    for (const k of intlBy.get(pid) || []) t.add(k);
+
+    const nat = inf.sport[0] || ntStints.get(pid) || (inf.cit.length === 1 ? inf.cit[0] : inf.cit[0]) || null;
+    if (nat) natCounts.set(nat, (natCounts.get(nat) || 0) + 1);
+    const ci = [...clubs].map(q => {
+      if (!clubIndex.has(q)) { clubIndex.set(q, clubList.length); clubList.push(q); }
+      return clubIndex.get(q);
+    });
+    const name = inf.en;
+    const aliases = [...new Set([inf.tr, ...inf.al].filter(a => a && a !== name && a.length <= 40 && /\p{L}/u.test(a) && a.split(/\s+/).length <= 4))].slice(0, 6);
+    const P = { i: pid, n: name, c: ci, l: [...ls].sort(), t: [...t].sort(), s: inf.sl };
+    if (aliases.length) P.a = aliases;
+    if (nat) P.nt = nat;
+    if (inf.born) P.b = inf.born;
+    if (inf.pos.size) P.p = [...inf.pos].sort();
+    players.push(P);
+  }
+  players.sort((a, b) => b.s - a.s);
+
+  // Kulüp ve ülke adları (tr önce, yoksa en)
+  log("   adlar");
+  const labelOf = async qids => {
+    const m = new Map();
+    for (let i = 0; i < qids.length; i += 300) {
+      const rows = await sparql(`SELECT ?x ?tr ?en ?cty WHERE { VALUES ?x { ${qids.slice(i, i + 300).map(q => "wd:" + q).join(" ")} }
+        OPTIONAL { ?x rdfs:label ?tr FILTER(LANG(?tr)="tr") } OPTIONAL { ?x rdfs:label ?en FILTER(LANG(?en)="en") }
+        OPTIONAL { ?x wdt:P17 ?cty } }`);
+      for (const r of rows) if (!m.has(r.x)) m.set(r.x, { tr: r.tr, en: r.en, cty: r.cty });
+    }
+    return m;
+  };
+  const clubLabels = await labelOf(clubList);
+  const natLabels = await labelOf([...natCounts.keys()]);
+
+  const clubLeague = q => {
+    const mem = membership.get(q) || [];
+    const c = {};
+    for (const { lg } of mem) c[lg] = (c[lg] || 0) + 1;
+    return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  };
+  const clubs = clubList.map(q => {
+    const L = clubLabels.get(q) || {};
+    return { i: q, n: L.en || q, tr: L.tr && L.tr !== L.en ? L.tr : undefined, lg: clubLeague(q), seasons: (membership.get(q) || []).length };
+  });
+  const nats = {};
+  for (const [q, n] of natCounts) {
+    const L = natLabels.get(q) || {};
+    nats[q] = { n: L.tr || L.en || q, en: L.en, count: n };
+  }
+
+  const trophyCount = {};
+  for (const p of players) for (const k of p.t) trophyCount[k] = (trophyCount[k] || 0) + 1;
+  const leagueCount = {};
+  for (const p of players) for (const k of p.l) leagueCount[k] = (leagueCount[k] || 0) + 1;
+
+  const data = {
+    v: 2,
+    built: new Date().toISOString(),
+    source: "Wikidata (CC0) + Wikipedia (CC BY-SA) kadro sayfaları",
+    seasons: [REF.FIRST_SEASON_END, REF.LAST_SEASON_END],
+    clubs, nats, players,
+  };
+  report.counts = { players: players.length, clubs: clubs.length, nats: Object.keys(nats).length, trophies: trophyCount, leagues: leagueCount };
+  fs.writeFileSync(path.join(OUT, "players.json"), JSON.stringify(data));
+  fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify(report, null, 1));
+  const kb = Math.round(fs.statSync(path.join(OUT, "players.json")).size / 1024);
+  log(`bitti: ${players.length} oyuncu, ${clubs.length} kulüp, ${kb} KB`);
+  log("kupalar:", JSON.stringify(trophyCount));
+  log("ligler:", JSON.stringify(leagueCount));
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

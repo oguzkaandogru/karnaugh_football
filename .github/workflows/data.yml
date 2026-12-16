@@ -1,0 +1,38 @@
+name: Haftalık veri güncellemesi
+# Her pazartesi Wikidata/Wikipedia'dan veriyi yeniden üretir,
+# kalite kontrolünden geçerse değişiklikleri bir PR olarak açar.
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Veriyi üret
+        run: node scripts/build-data.mjs
+        env:
+          KAREAS_CACHE_TTL_H: "0"
+      - name: Kalite kontrolü
+        run: node scripts/check-data.mjs && node scripts/test.mjs
+      - name: PR aç
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- data/; then echo "Değişiklik yok"; exit 0; fi
+          BR="data/$(date +%Y-%m-%d)"
+          git config user.name "kareas-data-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BR"
+          git add data/
+          git commit -m "Veri güncellemesi $(date +%Y-%m-%d)"
+          git push -u origin "$BR"
+          gh pr create --title "Haftalık veri güncellemesi $(date +%Y-%m-%d)" --body "Otomatik üretildi. Ayrıntılar için data/report.json dosyasına bakın." --base main

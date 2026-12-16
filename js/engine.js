@@ -1,0 +1,337 @@
+// ============================================================
+// Kare As: oyun motoru (saf mantık, DOM yok)
+// Hem tarayıcıda (ES modülü) hem Node testlerinde çalışır.
+// Yerel ve online oyun aynı reducer'ı kullanır; online modda
+// yalnızca ev sahibi reducer'ı çalıştırır, misafir durumu alır.
+// ============================================================
+import { SETTINGS, TROPHIES, LEAGUE_NAMES, LEAGUE_LOC, POSITIONS, CLUB_SHORT, NAT_SHORT } from "./config.js";
+
+// ---------- Tahta geometrisi ----------
+// 2 satır × 4 sütun. Sütunlar Gray kodu sırasında: BC = 00, 01, 11, 10
+export const GRAY = [[0, 0], [0, 1], [1, 1], [1, 0]];
+export const CELLS = 8;
+// Geçerli "kare"ler: 2 tam satır + 4 adet 2×2 (son ikisi sarmal: sütun 3 ve 0 komşu)
+export const GROUPS = [
+  [0, 1, 2, 3], [4, 5, 6, 7],
+  [0, 1, 4, 5], [1, 2, 5, 6], [2, 3, 6, 7], [3, 0, 7, 4],
+];
+export const rc = i => [Math.floor(i / 4), i % 4];
+
+// ---------- Veri ----------
+export class Dataset {
+  constructor(raw) {
+    this.raw = raw;
+    this.built = raw.built;
+    this.clubs = raw.clubs;                // [{i, n, tr, lg, seasons}]
+    this.clubByQ = new Map(raw.clubs.map((c, k) => [c.i, { ...c, k }]));
+    this.nats = raw.nats;                  // {Q: {n, en, count}}
+    this.players = raw.players.map(p => ({
+      ...p,
+      cq: new Set(p.c.map(k => raw.clubs[k].i)),
+      key: norm(p.n),
+      keys: [norm(p.n), ...(p.a || []).map(norm)],
+    }));
+    this.byId = new Map(this.players.map(p => [p.i, p]));
+    this.natPool = Object.entries(raw.nats).filter(([, v]) => v.count >= SETTINGS.minNatCount).map(([q]) => q);
+    this.clubPool = raw.clubs.filter(c => c.seasons >= SETTINGS.minClubSeasons).map(c => c.i);
+    this.trophyPool = Object.keys(TROPHIES).filter(k => this.players.filter(p => p.t.includes(k)).length >= SETTINGS.minTrophyCount);
+  }
+  clubName(q) {
+    if (CLUB_SHORT[q]) return CLUB_SHORT[q];
+    const c = this.clubByQ.get(q);
+    return c ? cleanClubName(c.tr || c.n) : q;
+  }
+  natName(q) { return NAT_SHORT[q] || this.nats[q]?.n || q; }
+}
+
+export function cleanClubName(n) {
+  return n
+    .replace(/\s*\((football|men's football|football club)\)$/i, "")
+    .replace(/^(FC|AFC|AC|AS|SS|SSC|US|UC|ACF|RC|SV|VfL|VfB|TSG|RCD|CA|CD|UD|SD|RC|OGC|AJ|SC|FK|SK|NK|PFC|CF)\s+(?=\S{3,})/, "")
+    .replace(/\s+(F\.C\.|FC|A\.F\.C\.|CF|C\.F\.|S\.K\.|J\.K\.|SK|FK|F\.K\.|Calcio|BC|CFC|HSC|OSC|SAD|S\.A\.D\.|1909|1913|1919|1907|04|05|1846|1896|1899|1900)$/g, "")
+    .replace(/\s+(F\.C\.|FC|Calcio|CF)$/g, "")
+    .trim();
+}
+
+// ---------- Eksen tanımları ----------
+export const AXIS = {
+  club: {
+    pool: ds => ds.clubPool,
+    test: (p, v) => p.cq.has(v),
+    valid: (ds, v) => ds.clubByQ.has(v),
+    long: (ds, v) => `${ds.clubName(v)} forması giydi`,
+    short: (ds, v) => ds.clubName(v),
+    icon: "club",
+  },
+  league: {
+    pool: () => Object.keys(LEAGUE_NAMES),
+    test: (p, v) => p.l.includes(v),
+    valid: (ds, v) => !!LEAGUE_NAMES[v],
+    long: (ds, v) => `${LEAGUE_LOC[v]} oynadı`,
+    short: (ds, v) => LEAGUE_NAMES[v],
+    icon: "league",
+  },
+  nat: {
+    pool: ds => ds.natPool,
+    test: (p, v) => p.nt === v,
+    valid: (ds, v) => !!ds.nats[v],
+    long: (ds, v) => `${ds.natName(v)} milli`,
+    short: (ds, v) => ds.natName(v),
+    icon: "flag",
+  },
+  trophy: {
+    pool: ds => ds.trophyPool,
+    test: (p, v) => p.t.includes(v),
+    valid: (ds, v) => !!TROPHIES[v],
+    long: (ds, v) => TROPHIES[v].long,
+    short: (ds, v) => TROPHIES[v].short,
+    icon: "trophy",
+  },
+  pos: {
+    pool: () => Object.keys(POSITIONS),
+    test: (p, v) => !!p.p && p.p.includes(v),
+    valid: (ds, v) => !!POSITIONS[v],
+    long: (ds, v) => POSITIONS[v].long,
+    short: (ds, v) => POSITIONS[v].short,
+    icon: "pos",
+  },
+};
+
+// Şablonlar: [A(satır), B, C] tipleri; sıralama üretimde karılır.
+// İki milliyet ya da iki mevki ekseni aynı oyunda olmaz (ikisi birden sağlanamaz).
+export const TEMPLATES = [
+  ["club", "club", "nat"],
+  ["club", "nat", "trophy"],
+  ["club", "club", "trophy"],
+  ["club", "club", "club"],
+  ["club", "club", "pos"],
+  ["club", "trophy", "pos"],
+  ["trophy", "trophy", "club"],
+  ["trophy", "trophy", "nat"],
+  ["league", "trophy", "club"],
+  ["league", "league", "trophy"],
+  ["league", "nat", "trophy"],
+  ["league", "league", "nat"],
+  ["league", "league", "club"],
+  ["league", "club", "pos"],
+  ["league", "nat", "pos"],
+  ["club", "nat", "pos"],
+];
+const EXCLUSIVE = new Set(["nat", "pos"]); // aynı oyuncuda iki farklı değer olmaz
+
+// ---------- Rastgelelik (tohumlanabilir) ----------
+export function rng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+}
+const pick = (arr, r) => arr[Math.floor(r() * arr.length)];
+
+export function conflicts(ds, inst) {
+  const all = inst.flatMap(a => a.vals.map(v => a.type + ":" + v));
+  if (new Set(all).size !== all.length) return true;
+  const types = inst.map(a => a.type);
+  for (const t of EXCLUSIVE) if (types.filter(x => x === t).length > 1) return true;
+  const clubs = inst.filter(a => a.type === "club").flatMap(a => a.vals);
+  const leagues = inst.filter(a => a.type === "league").flatMap(a => a.vals);
+  const trophies = inst.filter(a => a.type === "trophy").flatMap(a => a.vals);
+  // Kulübün kendi ligi lig ekseninde olmasın (kare bedavaya düşer)
+  for (const c of clubs) if (leagues.includes(ds.clubByQ.get(c)?.lg)) return true;
+  // "X ligi şampiyonu" ile "X liginde oynadı" birlikte olmasın
+  for (const t of trophies) if (t.startsWith("c_") && leagues.includes(t.slice(2))) return true;
+  return false;
+}
+
+export function cellPlayers(ds, inst, i) {
+  const [r, c] = rc(i);
+  const [A, B, C] = inst;
+  const a = A.vals[r], b = B.vals[GRAY[c][0]], cc = C.vals[GRAY[c][1]];
+  const ta = AXIS[A.type].test, tb = AXIS[B.type].test, tc = AXIS[C.type].test;
+  return ds.players.filter(p => ta(p, a) && tb(p, b) && tc(p, cc));
+}
+
+export function cellCounts(ds, inst) {
+  return Array.from({ length: CELLS }, (_, i) => cellPlayers(ds, inst, i).length);
+}
+
+// Rastgele, her karesi çözülebilir kriter üretimi
+export function generate(ds, seed = Date.now(), opts = {}) {
+  const r = rng(seed);
+  const min = opts.minAnswers ?? SETTINGS.minAnswersPerCell;
+  const max = opts.maxAttempts ?? SETTINGS.maxGenAttempts;
+  for (let n = 0; n < max; n++) {
+    const tpl = pick(TEMPLATES, r);
+    const inst = [];
+    let ok = true;
+    for (const type of tpl) {
+      const pool = AXIS[type].pool(ds);
+      if (pool.length < 2) { ok = false; break; }
+      const a = pick(pool, r);
+      let b = pick(pool, r), g = 0;
+      while (b === a && g++ < 30) b = pick(pool, r);
+      if (a === b) { ok = false; break; }
+      inst.push({ type, vals: [a, b] });
+    }
+    if (!ok || conflicts(ds, inst)) continue;
+    // Eksenleri karıştır (hangisinin satır olacağı rastgele)
+    for (let k = inst.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [inst[k], inst[j]] = [inst[j], inst[k]]; }
+    let feasible = true;
+    for (let i = 0; i < CELLS && feasible; i++) if (cellPlayers(ds, inst, i).length < min) feasible = false;
+    if (feasible) return inst;
+  }
+  return null;
+}
+
+// ---------- Oyun kodu ----------
+// "club:Q1+Q2.trophy:ucl+wc.nat:Q43+Q155" → A(satır).B.C
+export const serialize = inst => inst.map(a => `${a.type}:${a.vals.join("+")}`).join(".");
+
+export function parseCode(ds, code) {
+  const parts = String(code).trim().split(".");
+  if (parts.length !== 3) throw new Error("Kod 3 eksenden oluşmalı.");
+  const inst = parts.map(p => {
+    const [type, vs] = p.split(":");
+    if (!AXIS[type]) throw new Error(`Bilinmeyen eksen: ${type}`);
+    const vals = (vs || "").split("+");
+    if (vals.length !== 2 || vals[0] === vals[1]) throw new Error(`Geçersiz değerler: ${p}`);
+    for (const v of vals) if (!AXIS[type].valid(ds, v)) throw new Error(`Tanınmayan değer: ${v}`);
+    return { type, vals };
+  });
+  for (const t of EXCLUSIVE) if (inst.filter(a => a.type === t).length > 1) throw new Error("Aynı tipte iki dışlayıcı eksen olamaz.");
+  return inst;
+}
+
+export function describeCell(ds, inst, i) {
+  const [r, c] = rc(i);
+  const [A, B, C] = inst;
+  return [
+    AXIS[A.type].long(ds, A.vals[r]),
+    AXIS[B.type].long(ds, B.vals[GRAY[c][0]]),
+    AXIS[C.type].long(ds, C.vals[GRAY[c][1]]),
+  ];
+}
+
+// ---------- İsim arama ----------
+export function norm(s) {
+  return String(s || "")
+    .toLocaleLowerCase("tr")
+    .replaceAll("ı", "i").replaceAll("ß", "ss").replaceAll("ø", "o").replaceAll("æ", "ae").replaceAll("đ", "d").replaceAll("ł", "l")
+    .normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Otomatik tamamlama: tüm veritabanında arar (yalnızca geçerli cevaplarda değil,
+// böylece öneri listesi ipucu vermez). Popülerliğe göre sıralar.
+export function search(ds, q, limit = 8) {
+  const x = norm(q);
+  if (x.length < 2) return [];
+  const words = x.split(" ");
+  const scored = [];
+  for (const p of ds.players) {
+    let best = 0;
+    for (const k of p.keys) {
+      if (k === x) { best = 4; break; }
+      if (k.startsWith(x)) best = Math.max(best, 3);
+      else if (k.split(" ").some(w => w.startsWith(x))) best = Math.max(best, 2);
+      else if (words.length > 1 && words.every(w => k.includes(w))) best = Math.max(best, 1);
+    }
+    if (best) scored.push([best, p.s || 0, p]);
+  }
+  scored.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  return scored.slice(0, limit).map(s => s[2]);
+}
+
+// ---------- Oyun durumu (reducer) ----------
+export function newState(code, opts = {}) {
+  return {
+    code,
+    opts: { steal: true, unique: false, timer: 0, ...opts },
+    board: Array(CELLS).fill(null),     // null | { s: taraf(0|1), p: oyuncu QID, st: çalındı mı }
+    used: Array.from({ length: CELLS }, () => []),
+    global: [],
+    turn: 0,
+    moves: 0,
+    turnAt: 0,                           // sıranın başladığı an (ms, ev sahibi saati)
+    last: null,                          // son olay {kind, s, cell, p, reason}
+    winner: null,                        // null | 0 | 1 | "draw"
+    group: null,
+    score: [0, 0],
+  };
+}
+
+const clone = s => JSON.parse(JSON.stringify(s));
+
+export function freshLeft(ds, inst, st) {
+  for (let i = 0; i < CELLS; i++) {
+    for (const p of cellPlayers(ds, inst, i)) {
+      if (st.used[i].includes(p.i)) continue;
+      if (st.opts.unique && st.global.includes(p.i)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+// Eylemler: {t:"guess", s, cell, p} | {t:"pass", s} | {t:"timeout", s}
+// Geçersiz eylem durumu değiştirmez ve {error} döner.
+export function apply(ds, inst, state, a, now = Date.now()) {
+  if (state.winner !== null) return { state, error: "Oyun bitti." };
+  if (a.s !== state.turn) return { state, error: "Sıra sende değil." };
+  const st = clone(state);
+  const next = (last) => { st.last = last; st.turn = 1 - st.turn; st.turnAt = now; st.moves++; return { state: st }; };
+
+  if (a.t === "pass") return next({ kind: "pass", s: a.s });
+  if (a.t === "timeout") return next({ kind: "timeout", s: a.s });
+  if (a.t !== "guess") return { state, error: "Bilinmeyen eylem." };
+
+  const i = a.cell;
+  if (!(i >= 0 && i < CELLS)) return { state, error: "Geçersiz kare." };
+  const cur = st.board[i];
+  if (cur && cur.s === a.s) return { state, error: "Bu kare zaten senin." };
+  if (cur && !st.opts.steal) return { state, error: "Çalma kapalı." };
+  const pl = ds.byId.get(a.p);
+  if (!pl) return { state, error: "Oyuncu bulunamadı." };
+
+  const valid = cellPlayers(ds, inst, i).some(p => p.i === pl.i);
+  if (!valid) return next({ kind: "miss", s: a.s, cell: i, p: pl.i, reason: "nofit" });
+  if (st.used[i].includes(pl.i)) return next({ kind: "miss", s: a.s, cell: i, p: pl.i, reason: "usedHere" });
+  if (st.opts.unique && st.global.includes(pl.i)) return next({ kind: "miss", s: a.s, cell: i, p: pl.i, reason: "usedGlobal" });
+
+  st.used[i].push(pl.i);
+  if (!st.global.includes(pl.i)) st.global.push(pl.i);
+  st.board[i] = { s: a.s, p: pl.i, st: !!cur };
+  st.last = { kind: cur ? "steal" : "claim", s: a.s, cell: i, p: pl.i };
+
+  const g = GROUPS.find(G => G.every(k => st.board[k]?.s === a.s));
+  if (g) {
+    st.winner = a.s; st.group = g; st.score[a.s]++; st.moves++;
+    return { state: st };
+  }
+  if (st.board.every(Boolean) && (!st.opts.steal || !freshLeft(ds, inst, st))) {
+    st.winner = "draw"; st.moves++;
+    return { state: st };
+  }
+  st.turn = 1 - st.turn; st.turnAt = now; st.moves++;
+  return { state: st };
+}
+
+// Bir tarafın 4'ten 3'ünü tuttuğu ve 4. karenin alınabilir olduğu gruplar ("kare tehdidi")
+export function threats(state, side) {
+  const out = [];
+  for (const g of GROUPS) {
+    const mine = g.filter(k => state.board[k]?.s === side).length;
+    if (mine !== 3) continue;
+    const rest = g.find(k => state.board[k]?.s !== side);
+    if (!state.board[rest] || state.opts.steal) out.push(rest);
+  }
+  return [...new Set(out)];
+}
+
+// Rövanş: aynı ayarlarla yeni kriter, skor korunur, ilk sıra kaybedende
+export function rematch(state, code, starter) {
+  const n = newState(code, state.opts);
+  n.score = [...state.score];
+  n.turn = starter ?? (state.winner === 0 ? 1 : 0);
+  return n;
+}

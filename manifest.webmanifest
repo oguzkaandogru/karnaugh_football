@@ -1,0 +1,11 @@
+{
+  "name": "Kare As",
+  "short_name": "Kare As",
+  "description": "İki kişilik futbol bilgi oyunu",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F4F6F1",
+  "theme_color": "#1F5C3A",
+  "lang": "tr",
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
