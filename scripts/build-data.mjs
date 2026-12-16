@@ -366,6 +366,18 @@ async function main() {
   const ntStints = new Map(); // oyuncu → A milli takımının ülkesi
   for (const [pid, x] of info) for (const t of x.nt || []) if (ntc.has(t)) { ntStints.set(pid, ntc.get(t)); break; }
 
+  // Birleşik Krallık vatandaşlarını doğum yerinden İngiltere/İskoçya/Galler/K. İrlanda'ya ayır
+  const ukHome = new Map();
+  {
+    const uk = [...info].filter(([pid, x]) => !x.sport.length && !ntStints.has(pid) && x.cit.includes("Q145")).map(([pid]) => pid).sort();
+    for (let i = 0; i < uk.length; i += 250) {
+      const rows = await sparql(`SELECT ?p ?h WHERE { VALUES ?p { ${uk.slice(i, i + 250).map(q => "wd:" + q).join(" ")} }
+        VALUES ?h { wd:Q21 wd:Q22 wd:Q25 wd:Q26 } ?p wdt:P19 ?pl. ?pl wdt:P131* ?h. }`);
+      for (const r of rows) if (!ukHome.has(r.p)) ukHome.set(r.p, r.h);
+    }
+    log(`   Birleşik Krallık ayrıştırması: ${ukHome.size}/${uk.length}`);
+  }
+
   // Lig katılımı: dönem, kulübün o ligdeki bir sezonuyla ≥45 gün örtüşüyorsa
   function leaguesOf(st, born) {
     const ls = new Set(), clubs = new Set();
@@ -430,7 +442,7 @@ async function main() {
     for (const k of intlBy.get(pid) || []) t.add(k);
 
     const cit = [...inf.cit].sort((a, b) => (a === "Q145") - (b === "Q145"));
-    const nat = canonNat(inf.sport[0] || ntStints.get(pid) || cit[0] || null);
+    const nat = canonNat(inf.sport[0] || ntStints.get(pid) || ukHome.get(pid) || cit[0] || null);
     if (nat) natCounts.set(nat, (natCounts.get(nat) || 0) + 1);
     const ci = [...clubs].map(q => {
       if (!clubIndex.has(q)) { clubIndex.set(q, clubList.length); clubList.push(q); }

@@ -1,0 +1,284 @@
+{
+ "warnings": [
+  "afcon 2026: kazanan Wikidata'da yok, atlandı"
+ ],
+ "seasons": {
+  "en:2026": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "en:2027": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "es:2010": {
+   "source": "wikipedia",
+   "wikidata": 19,
+   "final": 20
+  },
+  "it:2005": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "it:2024": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "it:2025": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "it:2026": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "it:2027": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "tr:1993": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 17
+  },
+  "tr:1994": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 16
+  },
+  "tr:1995": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:1996": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:1997": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:1998": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:1999": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2000": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2001": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2002": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2003": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2004": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2005": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2006": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "tr:2007": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2008": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2009": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2010": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2011": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2012": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2013": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2014": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2015": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2016": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2019": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2021": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 21
+  },
+  "tr:2022": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "tr:2023": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 19
+  },
+  "tr:2024": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 20
+  },
+  "tr:2025": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 19
+  },
+  "tr:2026": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  },
+  "tr:2027": {
+   "source": "wikipedia",
+   "wikidata": 0,
+   "final": 18
+  }
+ },
+ "trophies": {
+  "uecl:2026:winner": "Crystal Palace F.C.",
+  "wc:1994": 22,
+  "wc:1998": 22,
+  "wc:2002": 23,
+  "wc:2006": 23,
+  "wc:2010": 23,
+  "wc:2014": 23,
+  "wc:2018": 23,
+  "wc:2022": 26,
+  "wc:2026:winner": "Spain",
+  "wc:2026": 26,
+  "euro:1996": 23,
+  "euro:2000": 22,
+  "euro:2004": 23,
+  "euro:2008": 23,
+  "euro:2012": 23,
+  "euro:2016": 21,
+  "euro:2021": 26,
+  "euro:2024": 26,
+  "copa:1993": 23,
+  "copa:1995": 22,
+  "copa:1997": 22,
+  "copa:1999": 22,
+  "copa:2001": 22,
+  "copa:2004": 22,
+  "copa:2007": 22,
+  "copa:2011": 23,
+  "copa:2015": 23,
+  "copa:2016": 23,
+  "copa:2019": 23,
+  "copa:2021": 28,
+  "copa:2024": 26,
+  "afcon:1996": 22,
+  "afcon:1998": 21,
+  "afcon:2000": 22,
+  "afcon:2002": 22,
+  "afcon:2004": 21,
+  "afcon:2006": 23,
+  "afcon:2008": 23,
+  "afcon:2010": 23,
+  "afcon:2012": 23,
+  "afcon:2013": 23,
+  "afcon:2015": 23,
+  "afcon:2017": 23,
+  "afcon:2019": 23,
+  "afcon:2022": 28,
+  "afcon:2024": 27
+ },
+ "counts": {
+  "players": 30569,
+  "clubs": 320,
+  "nats": 193,
+  "trophies": {
+   "c_es": 616,
+   "c_fr": 636,
+   "copa": 186,
+   "ucl": 922,
+   "wc": 199,
+   "c_en": 676,
+   "c_it": 630,
+   "euro": 167,
+   "uel": 916,
+   "c_de": 503,
+   "afcon": 195,
+   "c_tr": 565,
+   "uecl": 215
+  },
+  "leagues": {
+   "es": 6451,
+   "fr": 5887,
+   "en": 7384,
+   "it": 6209,
+   "de": 5574,
+   "tr": 4444
+  }
+ }
+}
