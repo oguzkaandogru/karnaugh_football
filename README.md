@@ -15,12 +15,15 @@
 ## Özellikler
 
 - **5 eksen türü:**
-  - **Kulüp (`club`):** Kapsamdaki liglerde en az 12 sezon yer almış kulüpler.
+  - **Kulüp (`club`):** `js/config.js` → `FEATURED_CLUBS` listesindeki 74 tanınmış kulüp (Türkçe kısa adlarıyla).
   - **Lig (`league`):** Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Süper Lig.
   - **Milliyet (`nat`):** Veri setinde yeterli oyuncu sayısına sahip milli takımlar/ülkeler.
   - **Kupa (`trophy`):** Şampiyonlar Ligi, UEFA Kupası / Avrupa Ligi, Konferans Ligi, Dünya Kupası, EURO, Copa América, Afrika Uluslar Kupası ve 6 ligin şampiyonlukları.
   - **Mevki (`pos`):** Kaleci, Defans, Orta saha, Forvet.
 - **Çözülebilirlik garantisi:** Üretilen her tahtada 8 karenin tamamında en az 3 geçerli cevap (`SETTINGS.minAnswersPerCell`) bulunduğu doğrulanır; mantıksal çakışmalar (ör. kulüp ile kendi liginin aynı oyunda çıkması) engellenir.
+- **Zorluk:** Kolay / Normal / Zor. Kolay ve Normal, her karede yeterince tanınmış (Wikipedia'da çok dilde sayfası olan) oyuncu bulunmasını şart koşar (`DIFFICULTY`, `js/engine.js`).
+- **Günün tahtası:** Herkese aynı tahta (İstanbul saatine göre tarih tohumu). Belirli bir gün için elle seçmek isterseniz `data/daily.json` içine `{"2026-12-24": "tahta kodu"}` yazın.
+- **Oyun sonu:** Bir kareye dokununca o karenin en bilinen doğru cevapları listelenir.
 - **Yerel ve online oyun:** Aynı ekranda iki kişi veya 5 karakterli davet kodu / `?oda=KOD` bağlantısıyla uzaktan oynanabilir (varsayılan WebRTC/PeerJS, isteğe bağlı Firebase Realtime Database — ayrıntılar için [docs/ONLINE.md](docs/ONLINE.md)).
 - **Tahta paylaşımı:** `?g=KOD` parametresiyle aynı kriter seti paylaşılabilir veya ana ekrandan açılabilir (kod biçimi: `tip:d1+d2.tip:d1+d2.tip:d1+d2`, ör. `club:Q8682+Q7156.trophy:ucl+wc.nat:Q142+Q155`).
 - **İpucu vermeyen arama:** Otomatik tamamlama yalnızca doğru cevaplarda değil tüm oyuncu veritabanında arama yapar, Türkçe ve aksanlı karakterleri sadeleştirir ve popülerliğe göre sıralar.

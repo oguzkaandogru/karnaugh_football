@@ -14,7 +14,7 @@ Veri üretimi **1992–93** sezonundan (`FIRST_SEASON_END = 1993`) günümüze (
 
 ### 1. Lig Sezonları (`1/5`)
 
-- 6 ligin sezon öğeleri Wikidata'dan (`P3450` + başlangıç tarihi `P580`) çekilir ve o sezon ligde yer alan takımlar `P1923` özelliğinden okunur.
+- 6 ligin sezon öğeleri Wikidata'dan (`P3450` + başlangıç tarihi `P580`) çekilir ve o sezon ligde yer alan takımlar `P1923` özelliğinden okunur. Wikidata 2020–21'den sonraki Bundesliga sezonlarında katılımcıları ayrı "erkek futbol takımı" öğeleriyle (`Q103229495`) listeliyor; oyuncuların `P54` kayıtları ise kulüp öğesine bağlı. Bu öğeler atlanır ve eksik kalan sezon Wikipedia'dan tamamlanır.
 - Bir sezondaki takım sayısı ligin beklenen alt sınırından (`LEAGUES[lg].size[0]`) düşükse, İngilizce Wikipedia sezon sayfasının puan tablosu wikitext'i ayrıştırılır ve takım başlıkları yönlendirmeler izlenerek Wikidata QID'lerine (`titlesToQids`) çevrilir.
 - Devam eden son sezon (`LAST_SEASON_END`) hâlâ eksikse, güncel ligi (`P118`) ilgili lig olan aktif kulüplerle (kapatılmış `P576` kulüpler hariç) tamamlanır.
 
@@ -29,12 +29,14 @@ Veri üretimi **1992–93** sezonundan (`FIRST_SEASON_END = 1993`) günümüze (
 Aday futbolcular için 250'şerli partiler halinde şu bilgiler çekilir:
 - **İsim ve alternatif adlar:** İngilizce ve Türkçe etiketler (`rdfs:label`) ile 7 dilde (`en, tr, es, pt, it, de, fr`) alternatif/takma adlar (`skos:altLabel`).
 - **Doğum yılı ve popülerlik:** Doğum tarihi (`P569`) ve arama sıralamasında popülerlik ölçütü olarak kullanılan Wikipedia dil bağlantısı sayısı (`wikibase:sitelinks`).
-- **Milliyet:** Öncelik sırasıyla spor vatandaşlığı (`P1532`), yoksa oynadığı A milli takımın (`Q6979593`) ülkesi (`P17`), o da yoksa ülke vatandaşlığı (`P27`).
+- **Milliyet:** Spor vatandaşlığı (`P1532`) tekse o; birden çoksa (ör. Kanouté: Fransa + Mali) oynadığı A milli takımın ülkesi. Hiçbiri yoksa A milli takım, o da yoksa vatandaşlık (`P27`). A milli takım için yeni sınıf (`Q135408445`) eski sınıfa (`Q6979593`, B takımlarını da içerir) tercih edilir. Birleşik Krallık vatandaşları doğum yerinden İngiltere/İskoçya/Galler/Kuzey İrlanda'ya ayrılır; Hollanda Krallığı, Yugoslavya, Sovyetler Birliği gibi öğeler bugünkü karşılığına indirgenir.
 - **Mevki:** `P413` özelliği, Wikidata alt sınıf zinciri (`P279*`) üzerinden dört ana mevkiye indirgenir: `gk` (kaleci), `df` (defans), `mf` (orta saha), `fw` (forvet).
 
 ### 4. Lig Katılımı ve Kupalar (`4/5`)
 
-- **Lig ve kulüp üyeliği:** Oyuncunun bir kulüpteki dönemi, kulübün 6 ligden birinde yer aldığı sezon penceresiyle (1 Ağustos – 31 Mayıs) **en az 45 gün** örtüşüyorsa o lig (`l`) ve kulüp (`c`) oyuncuya eklenir. Kapsamdaki 6 ligde hiç oynamamış oyuncular veri setine alınmaz.
+- **Lig üyeliği:** Oyuncunun bir kulüpteki dönemi, kulübün 6 ligden birinde yer aldığı sezon penceresiyle (1 Ağustos – 31 Mayıs) **en az 45 gün** örtüşüyorsa o lig (`l`) oyuncuya eklenir. Bu hesapta yalnızca yılı bilinen tarihler geniş okunur (1 Ocak – 31 Aralık). Kapsamdaki 6 ligde hiç oynamamış oyuncular veri setine alınmaz.
+- **Kulüp listesi (`c`, "formasını giydi"):** Kapsamdaki kulüplerde 1992 sonrası tarihli her dönem sayılır, kulüp o sezon alt ligde olsa bile.
+- **Kiralıklar:** Kupa gününde oyuncunun birden çok dönemi açıksa **en son başlayan** dönem geçerlidir. Kiralık dönem, ana kulüpteki sözleşmeden sonra başladığı için kazanır. Bunun için oyuncunun kapsam dışı kulüplerdeki (ör. Reading, Twente) tarihli dönemleri de çekilir.
 - **Lig şampiyonlukları (`c_en`, `c_es`, `c_it`, `c_de`, `c_fr`, `c_tr`):** `scripts/reference.mjs` içindeki `LEAGUE_CHAMPIONS` tablosuna göre, oyuncunun şampiyon kulüpteki tarihli dönemi sezon bitiş yılının **1 Mayıs** (`YYYY-05-01`) gününü kapsıyorsa şampiyonluk yazılır.
 - **Avrupa kupaları (`ucl`, `uel`, `uecl`):** `EURO_CUPS` (ve henüz tamamlanan finaller için `WINNER_LOOKUPS`) tablosundaki kazanan kulüpteki tarihli dönem **final maçının oynandığı tarihi** (`YYYY-MM-DD`, 12:00 UTC) kapsıyorsa kupa oyuncuya yazılır.
 - **Milli takım turnuvaları (`wc`, `euro`, `copa`, `afcon`):** `INTL_TOURNAMENTS` listesindeki İngilizce Wikipedia `"... squads"` (ör. `2022 FIFA World Cup squads`) sayfalarından şampiyon ülkenin başlığı altındaki kadro listesi okunur (`section: null` bırakılmış gelecekteki/yeni turnuvalarda kazanan ülke turnuva öğesinin Wikidata `P1346` özelliğinden otomatik bulunur).
@@ -134,8 +136,9 @@ Dosya boyutunu küçük tutmak için oyuncu alanlarında tek veya iki harfli ana
 - **Wikidata veri eksikleri:** Eksik girilmiş `P54` takım dönemleri, unutulmuş bitiş tarihleri, eksik `P413` mevki veya `P1532` spor vatandaşlığı kayıtları doğrudan veri setine yansır.
 - **Yıl hassasiyetli tarihler (`timePrecision <= 9`):** Wikidata'da bir kulüp döneminin gün/ay olmadan yalnızca yılı girilmişse başlangıç **1 Temmuz** (`YYYY-07-01`), bitiş **30 Haziran** (`YYYY-06-30`) varsayılır (yalnızca ay girilmişse `timePrecision === 10` ayın 15'i alınır). Bu yüzden kış transfer döneminde (Ocak ayında) takımdan ayrılan ancak bitiş tarihi yalnızca yıl olarak kayıtlı bir futbolcu, 1 Mayıs veya final günü hâlâ kadroda görünerek o sezonun kupasını kazanmış sayılabilir.
 - **Tarihsiz kulüp dönemleri:** Hem başlangıç hem bitiş tarihi eksik olan `P54` kayıtları yalnızca **1975 ve sonrası doğumlu** (`born >= 1975`) futbolcularda 18–36 yaş aralığına yaklaşık (`approx`) olarak yerleştirilir. Bu yaklaşık dönemler lig/kulüp katılımında kullanılabilir ancak **kupa hesabında (`onDate`) kesinlikle dikkate alınmaz**. Yalnızca başlangıç tarihi eksikse bitişten 365 gün öncesi varsayılır; yalnızca bitiş eksikse oyuncunun kulüpte devam ettiği kabul edilir.
-- **Kiralık dönemler ve kadro ayrımı:** Kiralık transferler Wikidata'da standart `P54` kaydı olarak tutulduğundan kulüp dönemi sayılır. Ayrıca oyuncunun bonservisini elinde tutan ana kulüpteki `P54` kaydı kiralık süresi boyunca bölünmemişse oyuncu ana kulübün kupa tarihinde de kadroda görünebilir. Maç sayısı açıkça `P1350 = 0` olarak girilmemiş yedek/kadro oyuncuları da kapsama dahildir.
-- **6 lig kapsam filtresi:** Oyuncunun `c` (kulüpler) dizisine yalnızca kapsamdaki 6 üst ligde sezon örtüşmesi yakalanan kulüpler eklenir. Örneğin kariyerinde Premier League'de oynamış bir futbolcunun Ajax veya Porto ile kazandığı Şampiyonlar Ligi `t` alanına işlenir, ancak Ajax/Porto 6 ligin parçası olmadığı için kulüp ekseninde (`c`) yer almaz.
+- **Kiralık dönemler:** Kiralık dönemin başlangıç tarihi Wikidata'da yoksa ana kulübün kupası yine yazılabilir. Maç sayısı açıkça `P1350 = 0` girilmemiş yedek/kadro oyuncuları da kapsama dahildir.
+- **Wikidata'da hiç olmayan dönemler:** Örneğin Mazraoui'nin Bayern dönemi (2022–24) Aralık 2026 itibarıyla Wikidata'da yok; böyle eksikler ancak Wikidata'da düzeltilince veriye yansır.
+- **Bağımsız denetim:** 17 Aralık 2026'da rastgele 60 oyuncuda 19 hata bulundu; kiralık, Bundesliga ve uyruk kaynaklı olanlar düzeltildi ve `check-data.mjs`'e regresyon kontrolü olarak eklendi.
 
 ---
 
