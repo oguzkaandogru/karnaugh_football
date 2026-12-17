@@ -1,6 +1,6 @@
 {
-  "name": "Kare As",
-  "short_name": "Kare As",
+  "name": "Karnaugh Football",
+  "short_name": "Karnaugh",
   "description": "İki kişilik futbol bilgi oyunu",
   "start_url": "./",
   "display": "standalone",

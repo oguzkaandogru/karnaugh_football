@@ -1,5 +1,5 @@
 // ============================================================
-// Kare As: arayüz ve oyun akışı
+// Karnaugh Football: arayüz ve oyun akışı
 // Yerel: reducer doğrudan çalışır.
 // Online: ev sahibi reducer'ı çalıştırır ve durumu yayınlar;
 //         misafir yalnızca eylem gönderir ve gelen durumu çizer.

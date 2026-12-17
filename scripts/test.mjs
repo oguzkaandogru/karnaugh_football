@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kare As: motor testleri (bağımlılıksız). Çalıştır: node scripts/test.mjs
+// Karnaugh Football: motor testleri (bağımlılıksız). Çalıştır: node scripts/test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";

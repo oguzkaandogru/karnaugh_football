@@ -1,5 +1,5 @@
 // ============================================================
-// Kare As: veri üretimi için referans tablolar
+// Karnaugh Football: veri üretimi için referans tablolar
 // Bu dosya elle bakımı yapılan "gerçek kaynak"tır. Kulüpler
 // İngilizce Wikipedia başlıklarıyla yazılır; QID'ye çeviri ve
 // doğrulama build sırasında otomatik yapılır.
