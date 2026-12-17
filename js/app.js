@@ -280,7 +280,7 @@ function onHostMsg(m) {
   } else if (m.k === "act" && m.a && typeof m.a === "object") {
     const a = { t: String(m.a.t), cell: m.a.cell, p: typeof m.a.p === "string" ? m.a.p : null, s: 1 };
     const r = E.apply(ds, G.inst, G.state, a, Date.now());
-    if (r.error) { G.link.send({ k: "err", msg: r.error }); return; }
+    if (r.error) { G.link.send({ k: "err", msg: r.error, act: true }); broadcast(); return; }
     commit(r.state);
   } else if (m.k === "offer") {
     if (G.started) hostOffer(String(m.o), 1);
@@ -338,14 +338,23 @@ function onGuestMsg(m) {
     const codeChanged = G.state?.code !== m.state.code;
     try { if (codeChanged) G.inst = E.parseCode(ds, m.state.code); }
     catch (e) { toast("Tahta açılamadı: " + e.message, "err"); return; }
-    const prev = G.state;
-    G.state = m.state;
     G.names = [cleanNick(m.names[0]) || "Rakip", cleanNick(m.names[1]) || "Sen"];
     G.offer = validOffer(m.offer) ? m.offer : null;
+    // Hamlemizden önce yola çıkmış eski bir durum geldiyse iyimser durumu koru (titreme olmasın)
+    const p = G.pending;
+    if (p && !codeChanged && m.state.code === p.code && m.state.moves < p.moves && Date.now() - p.at < 8000) {
+      G.confirmed = m.state;
+      render(G.state);
+      return;
+    }
+    G.pending = null;
+    G.confirmed = m.state;
+    const prev = G.state;
+    G.state = m.state;
     if (first) enterGame();
     else if (codeChanged) { resetBoardView(); render(null); }
     else render(prev);
-  } else if (m.k === "err") toast(m.msg, "err");
+  } else if (m.k === "err") { if (m.act) revertPending(); toast(m.msg, "err"); }
   else if (m.k === "declined") toast(declinedMsg(m.o));
   else if (m.k === "full") { homeErr("Bu oda dolu."); leave(true); }
   else if (m.k === "bye") { homeErr(m.why || "Oda kapandı."); leave(true); }
@@ -466,10 +475,30 @@ function act(a) {
   if (!G || G.state.winner !== null) return;
   if (!myTurn()) return toast("Sıra rakibinde.");
   const side = G.mode === "local" ? G.state.turn : G.me;
-  if (G.mode === "guest") { G.link.send({ k: "act", a: { ...a, s: side } }); closeAsk(); return; }
+  if (G.mode === "guest") return guestAct({ ...a, s: side });
   const r = E.apply(ds, G.inst, G.state, { ...a, s: side }, Date.now());
   if (r.error) return toast(r.error, "err");
   commit(r.state);
+}
+
+// İyimser hamle (misafir): kurallar ve veri misafirde de var. Hamle önce yerelde uygulanır
+// ve hemen çizilir; ev sahibinin onayı gelince onun durumu esas alınır. Ev sahibi
+// reddederse (nadir: ör. süre o arada dolduysa) son onaylı duruma dönülür.
+function guestAct(a) {
+  const r = E.apply(ds, G.inst, G.state, a, Date.now() - clockSkew);
+  if (r.error) return toast(r.error, "err");
+  G.link.send({ k: "act", a });
+  if (!G.pending) G.confirmed = G.state;
+  G.pending = { moves: r.state.moves, code: r.state.code, at: Date.now() };
+  const prev = G.state;
+  G.state = r.state;
+  closeAsk();
+  render(prev);
+}
+function revertPending() {
+  if (!G?.pending) return;
+  G.pending = null;
+  if (G.confirmed) { G.state = G.confirmed; render(G.state); }
 }
 
 function commit(state) {
