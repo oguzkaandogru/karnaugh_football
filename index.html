@@ -2,110 +2,183 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>K-Maç — Karnaugh XOX</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Kare As · Futbol bilgi oyunu</title>
+<meta name="description" content="İki kişilik futbol bilgi oyunu: üç şartı sağlayan futbolcuyu bul, kareleri al, dörtlü grubu ilk sen kur. Aynı ekranda ya da davet koduyla online.">
+<meta name="theme-color" content="#1F5C3A">
+<meta property="og:title" content="Kare As · Futbol bilgi oyunu">
+<meta property="og:description" content="Üç şartı sağlayan futbolcuyu bul, dört kareyi birleştir. Arkadaşını davet kodu ile çağır.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="preload" href="data/players.json" as="fetch" crossorigin>
 </head>
 <body>
 
-<header>
-  <h1>K-Maç</h1>
-  <p class="tag">3 kriterin kesişimi · Karnaugh haritası düzeninde futbol XOX</p>
+<header class="top">
+  <a class="brand" href="./" aria-label="Kare As ana sayfa">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="13" height="13" rx="2"/><rect x="17" y="2" width="13" height="13" rx="2"/><rect x="2" y="17" width="13" height="13" rx="2"/><rect x="17" y="17" width="13" height="13" rx="2" class="ace"/></svg>
+    <span class="brandName">Kare As</span>
+  </a>
+  <nav class="topNav">
+    <button class="ghost" data-open="howto">Nasıl oynanır?</button>
+  </nav>
 </header>
 
-<!-- İlk kurulum: Wikidata'dan veri indirme -->
-<section id="setup" class="panel">
-  <h2>Veri kurulumu</h2>
-  <p>Oyun, oyuncu verisini doğrudan <strong>Wikidata</strong>'dan çeker: 6 ligden 35 kulübün
-     tüm kadro geçmişi, milliyetler ve kariyer tarihleri. Kupalar, kariyer dönemleriyle
-     şampiyonluk tablolarının kesişiminden hesaplanır. İndirme birkaç dakika sürer ve
-     tarayıcınıza kaydedilir — bir daha gerekmez.</p>
-  <button id="btnFetch" class="primary" onclick="downloadData()">Veriyi Wikidata'dan indir</button>
-  <div id="progressWrap" style="display:none">
-    <div class="progress"><div id="progressBar"></div></div>
-    <p id="progressText" class="muted"></p>
-  </div>
-</section>
+<main id="app">
+  <!-- Yükleniyor -->
+  <section id="vLoading" class="view">
+    <div class="loader"><span></span><span></span><span></span><span></span></div>
+    <p class="muted" id="loadMsg">Oyuncu veritabanı yükleniyor…</p>
+  </section>
 
-<!-- Oyun alanı -->
-<section id="gameArea" style="display:none">
-  <div class="topRow">
-    <div id="turnBadge" class="badge bx">Sıra: X</div>
-    <div class="btns">
-      <button onclick="passTurn()">Pas geç</button>
-      <button onclick="newGame()">Yeni oyun</button>
+  <!-- Ana ekran -->
+  <section id="vHome" class="view" hidden>
+    <div class="hero">
+      <h1>Üç şartı sağlayan futbolcuyu bul.<br><span>Dört kareyi birleştir.</span></h1>
+      <p class="lead">Her kare üç kriterin kesişimi. Doğru ismi yazan kareyi alır. Tam bir sıra ya da 2×2'lik bir blok kuran kazanır. Tahtanın iki kenarı birbirine bağlı.</p>
     </div>
-  </div>
 
-  <div class="opts">
-    <label><input type="checkbox" id="optSteal" checked onchange="newGame()"> Çalma (steal) açık</label>
-    <label><input type="checkbox" id="optUnique" onchange="newGame()"> Her oyuncu adı oyunda 1 kez</label>
-  </div>
+    <div class="homeGrid">
+      <div class="card">
+        <h2>Oyuncular</h2>
+        <label class="field"><span>Senin adın</span><input id="nameMe" maxlength="16" placeholder="Oyuncu 1" autocomplete="nickname"></label>
+        <label class="field" id="fieldOther"><span>Rakip (aynı ekran)</span><input id="nameOther" maxlength="16" placeholder="Oyuncu 2"></label>
+      </div>
 
-  <div class="codeRow">
-    <span class="muted">Oyun kodu:</span>
-    <input id="gameCode" readonly title="Bu oyunun kodu">
-    <button onclick="copyCode()">Linki kopyala</button>
-    <input id="codeIn" placeholder="Kod yapıştır…">
-    <button onclick="loadCodeFromInput()">Yükle</button>
-  </div>
-  <p id="codeMsg" class="muted" style="display:none"></p>
+      <div class="card">
+        <h2>Kurallar</h2>
+        <label class="switch"><input type="checkbox" id="optSteal" checked><span></span>Kare çalma <small>Rakibin karesini o karede kullanılmamış yeni bir isimle al</small></label>
+        <label class="switch"><input type="checkbox" id="optUnique"><span></span>Her isim bir kez <small>Bir futbolcu tüm tahtada yalnızca bir kez kullanılabilir</small></label>
+        <label class="field inline"><span>Zorluk</span>
+          <select id="optLevel"><option value="kolay">Kolay</option><option value="normal" selected>Normal</option><option value="zor">Zor</option></select>
+        </label>
+        <label class="field inline"><span>Hamle süresi</span>
+          <select id="optTimer"><option value="0">Sınırsız</option><option value="30">30 sn</option><option value="45" selected>45 sn</option><option value="60">60 sn</option><option value="90">90 sn</option></select>
+        </label>
+      </div>
 
-  <p id="genError" class="error" style="display:none">
-    Uygun kriter kombinasyonu üretilemedi — "Yeni oyun"u tekrar deneyin veya
-    config.js'te <code>minAnswersPerCell</code> değerini düşürün.
-  </p>
-
-  <div class="gridWrap">
-    <div id="grid" class="grid"></div>
-  </div>
-
-  <div id="answerBox" class="panel" style="display:none">
-    <p id="cellDesc" class="muted"></p>
-    <div class="inputRow">
-      <input id="guess" type="text" placeholder="Futbolcu adı (soyad yeterli)">
-      <button class="primary" onclick="submitGuess()">Onayla</button>
-      <button onclick="cancelPick()">Vazgeç</button>
+      <div class="card play">
+        <h2>Oyna</h2>
+        <button class="primary big" id="btnLocal">Aynı ekranda oyna</button>
+        <button class="secondary big daily" id="btnDaily">Günün tahtası <small id="dailyDate"></small></button>
+        <button class="primary big alt" id="btnHost">Online oda kur</button>
+        <form id="joinForm" class="joinRow">
+          <input id="joinCode" placeholder="Davet kodu" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Davet kodu">
+          <button class="secondary" type="submit">Katıl</button>
+        </form>
+        <details class="more">
+          <summary>Belirli bir tahtayı aç</summary>
+          <div class="joinRow"><input id="codeIn" placeholder="Tahta kodu (ör. club:…)" spellcheck="false"><button class="secondary" id="btnCode">Aç</button></div>
+        </details>
+        <p class="error" id="homeErr" hidden></p>
+      </div>
     </div>
-    <p id="feedback" class="error" style="display:none"></p>
+    <p class="dataLine muted" id="dataLine"></p>
+  </section>
+
+  <!-- Bekleme odası -->
+  <section id="vLobby" class="view" hidden>
+    <div class="card lobby">
+      <h2>Oda hazır</h2>
+      <p class="muted">Bu kodu ya da linki arkadaşına gönder. O katıldığında oyun başlar.</p>
+      <div class="bigCode" id="lobbyCode">·····</div>
+      <div class="row center">
+        <button class="secondary" id="btnCopyInvite">Davet linkini kopyala</button>
+        <button class="secondary" id="btnShareInvite" hidden>Paylaş</button>
+      </div>
+      <p class="muted small" id="lobbyStatus">Rakip bekleniyor…</p>
+      <button class="ghost" id="btnLobbyCancel">Vazgeç</button>
+    </div>
+  </section>
+
+  <!-- Oyun -->
+  <section id="vGame" class="view" hidden>
+    <div class="scoreBar">
+      <div class="side s0" id="side0"><span class="kit"></span><span class="nm"></span><span class="sc"></span><span class="tm"></span></div>
+      <div class="mid"><span id="turnText"></span><span id="netState" class="netState"></span></div>
+      <div class="side s1" id="side1"><span class="kit"></span><span class="nm"></span><span class="sc"></span><span class="tm"></span></div>
+    </div>
+    <div class="timerBar" id="timerBar" hidden><i></i></div>
+
+    <div class="boardWrap">
+      <div id="board" class="board" aria-label="Oyun tahtası"></div>
+    </div>
+
+    <div id="ask" class="ask" hidden>
+      <div class="askHead">
+        <ol id="askCrit" class="crit"></ol>
+        <button class="ghost icon" id="btnAskClose" aria-label="Kapat">✕</button>
+      </div>
+      <div class="acWrap">
+        <input id="guess" type="text" placeholder="Futbolcu ara…" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="acList">
+        <ul id="acList" class="acList" role="listbox"></ul>
+      </div>
+      <p class="muted small" id="askHint"></p>
+    </div>
+
+    <div class="actions">
+      <button class="secondary" id="btnPass">Pas geç</button>
+      <button class="secondary" id="btnNew">Yeni tahta</button>
+      <button class="secondary" id="btnShareBoard">Tahtayı paylaş</button>
+      <button class="ghost" id="btnLeave">Ana ekran</button>
+    </div>
+
+    <ul id="feed" class="feed" aria-live="polite"></ul>
+
+    <details id="devPanel" class="devPanel" hidden>
+      <summary>Geliştirici · <span id="devTitle"></span></summary>
+      <div id="devList" class="devList"></div>
+    </details>
+  </section>
+</main>
+
+<!-- Sonuç -->
+<dialog id="dlgResult" class="dlg">
+  <div class="resultBadge" id="resBadge"></div>
+  <h2 id="resTitle"></h2>
+  <p class="muted" id="resSub"></p>
+  <div class="row center">
+    <button class="primary" id="btnRematch">Rövanş</button>
+    <button class="secondary" id="btnResultClose">Tahtaya bak</button>
   </div>
+  <p class="muted small" id="resWait" hidden>Rakibin rövanşı onaylaması bekleniyor…</p>
+</dialog>
 
-  <div id="winBox" class="panel" style="display:none">
-    <p id="winText" class="winTitle"></p>
-    <p id="winSub" class="muted"></p>
-  </div>
+<!-- Oyun sonu: karenin cevapları -->
+<dialog id="dlgReveal" class="dlg wide">
+  <h2 id="revealTitle"></h2>
+  <ol id="revealCrit" class="crit"></ol>
+  <ul id="revealList" class="revealList"></ul>
+  <p class="muted small">Üstü çizili isimler bu oyunda kullanıldı. Liste bilinirliğe göre sıralı.</p>
+  <div class="row center"><button class="primary" data-close>Kapat</button></div>
+</dialog>
 
-  <details class="rules">
-    <summary>Nasıl oynanır?</summary>
-    <ul>
-      <li>Her kare, üç kriterin kesişimidir: satır kriteri + sütundaki iki kriter.</li>
-      <li>Kareyi almak için üç şartı da sağlayan bir futbolcu yazın. Yanlışta sıra rakibe geçer.</li>
-      <li>Kazanmak için geçerli bir K-Map grubu oluşturun: tam satır (1×4) veya 2×2 blok.
-          En sol ve en sağ sütun komşudur (sarmal bitişiklik) — kenarlardan da 2×2 olur.</li>
-      <li>Çalma açıksa rakibin karesini, aynı şartları sağlayan <em>o karede hiç kullanılmamış</em>
-          farklı bir isimle alabilirsiniz.</li>
-    </ul>
-  </details>
+<!-- Nasıl oynanır -->
+<dialog id="howto" class="dlg wide">
+  <h2>Nasıl oynanır?</h2>
+  <ol class="howList">
+    <li><b>Tahta 2 satır × 4 sütun.</b> Her karenin üç şartı var: satırın şartı, sütunun üst başlığı ve alt başlığı.</li>
+    <li><b>Sıran geldiğinde bir kare seç</b> ve üç şartı birden sağlayan bir futbolcu yaz. Doğruysa kare senin olur. Yanlışsa sıra rakibe geçer.</li>
+    <li><b>Kazanmak için dörtlü bir grup kur:</b> tam bir satır ya da 2×2'lik bir blok. Tahtanın sol ve sağ kenarı birbirine bağlıdır, bu yüzden 1. ve 4. sütun da bir blok oluşturur. Toplam 6 kazanma yolu var.</li>
+    <li><b>Kare çalma:</b> Rakibin karesini, aynı şartları sağlayan ve o karede daha önce kullanılmamış bir isimle alabilirsin.</li>
+    <li><b>Berabere:</b> tahta dolduğunda hiçbir karede kullanılmamış geçerli isim kalmazsa.</li>
+  </ol>
+  <p class="muted small">Neden bu düzen? Sütunlar Gray kodu sırasında (00, 01, 11, 10): yan yana iki sütun tek bir şartta ayrışır. Bu, mantık devrelerindeki Karnaugh haritasının düzenidir.</p>
+  <div class="row center"><button class="primary" data-close>Anladım</button></div>
+</dialog>
 
-  <!-- Geliştirme paneli: tıklanan karenin geçerli cevapları -->
-  <details id="devPanel" class="rules devPanel" style="display:none">
-    <summary>Geliştirici: bu karenin geçerli cevapları — <span id="devCellName"></span> (<span id="devCount"></span>)</summary>
-    <div id="devList" class="devList"></div>
-  </details>
+<div id="toast" class="toast" role="status" hidden></div>
 
-  <footer>
-    <span id="dataInfo" class="muted"></span>
-    <span>
-      <button id="btnExport" class="linkBtn" style="display:none" onclick="exportData()">players.json indir</button>
-      <button class="linkBtn" onclick="refreshData()">Veriyi yenile</button>
-    </span>
-  </footer>
-</section>
+<footer class="foot">
+  <span>Veri: <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a> (CC0) ve Wikipedia kadro sayfaları (CC BY-SA). Kulüp ve turnuva adları sahiplerinindir.</span>
+</footer>
 
-<script src="config.js"></script>
-<script src="wikidata.js"></script>
-<script src="game.js"></script>
+<script src="js/vendor/peerjs.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -1,33 +1,108 @@
-# K-Maç — Karnaugh Haritası Düzeninde Futbol XOX
+# Kare As
 
-3 kriterin kesişimini bulmaya dayalı, 2×4 Karnaugh haritası düzeninde iki kişilik futbol bilgi oyunu. Avrupa'nın 5 büyük ligi + Süper Lig kapsamındadır; oyuncu verisi **Wikidata**'dan çekilir.
+**Kare As**, Karnaugh haritası düzeninde 2×4'lük bir tahtada oynanan iki kişilik futbol bilgi oyunudur. Tamamen statik bir web uygulamasıdır; derleme (build) adımı veya uygulama sunucusu olmadan doğrudan GitHub Pages üzerinde çalışır. Oyun adı ve sloganı `js/config.js` içindeki `BRAND` nesnesinden özelleştirilebilir.
 
-## Nasıl çalışır?
+## Nasıl Oynanır?
 
-- **Kriterler:** Her oyunda rastgele üç eksen üretilir (kulüp, lig, milliyet, kupa kombinasyonları). Üretim sırasında her karenin en az `minAnswersPerCell` (varsayılan 3) geçerli cevabı olduğu doğrulanır — imkânsız kare oluşmaz.
-- **Kazanma:** Klasik 3'lü sıra yerine geçerli bir K-Map grubu: tam satır (1×4) veya 2×2 blok. Kenar sütunlar sarmal olarak komşudur.
-- **Çalma:** Rakibin karesi, aynı şartları sağlayan ve o karede daha önce kullanılmamış farklı bir isimle alınabilir (isim döngüsü engellenir).
-- **Veri:** İlk açılışta "Veriyi Wikidata'dan indir" ile ~35 kulübün kadro geçmişi (P54), milliyetler (P27) ve turnuva katılımları (P1344) çekilir. Lig şampiyonlukları ve Avrupa kupaları, kariyer tarihleri ile `js/config.js` içindeki şampiyonluk tablolarının kesişiminden hesaplanır. Sonuç localStorage'a kaydedilir.
+- **Tahta düzeni (2×4 Karnaugh haritası):** Tahta 2 satır ve 4 sütundan (8 kare) oluşur. Sütunlar **Gray kodu** sırasındadır (`00`, `01`, `11`, `10`); yani komşu iki sütun yalnızca tek bir kriterde farklılaşır.
+- **Üç kriterin kesişimi:** Her kare; satır kriteri (**A**) ile sütunun üst (**B**) ve alt (**C**) kriterlerinin kesişimidir. Sırası gelen oyuncu bir kare seçer ve üç şartı birden sağlayan bir futbolcu yazar. Doğruysa kareyi alır; yanlışsa, pas geçerse veya süresi dolarsa sıra rakibe geçer.
+- **Kazanma (6 grup):** Klasik üçlü sıra yerine dört kareden oluşan bir K-Map grubu kuran kazanır: **tam bir satır (1×4)** ya da **2×2 blok**. Tahtanın sol ve sağ kenarları birbirine bağlıdır (**1. ve 4. sütun komşudur**), dolayısıyla kenarlardan dolanan 2×2 blok da kazandırır. Çapraz dörtlüler sayılmaz.
+- **Kare çalma:** Varsayılan olarak açıktır. Rakibin karesi, aynı üç şartı sağlayan ve **o karede daha önce kullanılmamış** farklı bir futbolcu adıyla çalınabilir.
+- **Her isim bir kez:** İsteğe bağlı kural; açıldığında bir futbolcu tüm tahta boyunca yalnızca bir kez kullanılabilir.
+- **Hamle süresi:** Sınırsız, 30, 45 (varsayılan), 60 veya 90 saniye olarak seçilebilir.
+- **Beraberlik:** Tüm kareler dolduğunda (çalma kapalıysa veya hiçbir karede kullanılabilecek yeni geçerli bir isim kalmadığında) oyun berabere biter.
 
-## GitHub Pages'te yayınlama
+## Özellikler
 
-1. GitHub'da yeni bir repo oluşturun (ör. `k-mac`).
-2. Bu klasördeki dosyaları repoya yükleyin (`index.html` kökte olmalı).
-3. Repo → Settings → Pages → Source: `main` branch, `/ (root)` → Save.
-4. Birkaç dakika içinde `https://<kullanıcı-adınız>.github.io/k-mac/` adresinde yayında.
+- **5 eksen türü:**
+  - **Kulüp (`club`):** `js/config.js` → `FEATURED_CLUBS` listesindeki 74 tanınmış kulüp (Türkçe kısa adlarıyla).
+  - **Lig (`league`):** Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Süper Lig.
+  - **Milliyet (`nat`):** Veri setinde yeterli oyuncu sayısına sahip milli takımlar/ülkeler.
+  - **Kupa (`trophy`):** Şampiyonlar Ligi, UEFA Kupası / Avrupa Ligi, Konferans Ligi, Dünya Kupası, EURO, Copa América, Afrika Uluslar Kupası ve 6 ligin şampiyonlukları.
+  - **Mevki (`pos`):** Kaleci, Defans, Orta saha, Forvet.
+- **Çözülebilirlik garantisi:** Üretilen her tahtada 8 karenin tamamında en az 3 geçerli cevap (`SETTINGS.minAnswersPerCell`) bulunduğu doğrulanır; mantıksal çakışmalar (ör. kulüp ile kendi liginin aynı oyunda çıkması) engellenir.
+- **Zorluk:** Kolay / Normal / Zor. Kolay ve Normal, her karede yeterince tanınmış (Wikipedia'da çok dilde sayfası olan) oyuncu bulunmasını şart koşar (`DIFFICULTY`, `js/engine.js`).
+- **Günün tahtası:** Herkese aynı tahta (İstanbul saatine göre tarih tohumu). Belirli bir gün için elle seçmek isterseniz `data/daily.json` içine `{"2026-12-24": "tahta kodu"}` yazın.
+- **Oyun sonu:** Bir kareye dokununca o karenin en bilinen doğru cevapları listelenir.
+- **Yerel ve online oyun:** Aynı ekranda iki kişi veya 5 karakterli davet kodu / `?oda=KOD` bağlantısıyla uzaktan oynanabilir (varsayılan WebRTC/PeerJS, isteğe bağlı Firebase Realtime Database — ayrıntılar için [docs/ONLINE.md](docs/ONLINE.md)).
+- **Tahta paylaşımı:** `?g=KOD` parametresiyle aynı kriter seti paylaşılabilir veya ana ekrandan açılabilir (kod biçimi: `tip:d1+d2.tip:d1+d2.tip:d1+d2`, ör. `club:Q8682+Q7156.trophy:ucl+wc.nat:Q142+Q155`).
+- **İpucu vermeyen arama:** Otomatik tamamlama yalnızca doğru cevaplarda değil tüm oyuncu veritabanında arama yapar, Türkçe ve aksanlı karakterleri sadeleştirir ve popülerliğe göre sıralar.
+- **Statik çevrimdışı veri:** 1992–93 sezonundan günümüze veriler çevrimdışı üretilip `data/players.json` dosyasına yazılır; ziyaretçi tarayıcısı Wikidata'ya istek atmaz (ayrıntılar için [docs/DATA.md](docs/DATA.md)).
+- **Geliştirici paneli:** URL'ye `?dev` eklendiğinde seçili karenin tüm geçerli cevaplarını ve Wikidata bağlantılarını listeler.
 
-Build adımı yoktur; her şey statiktir.
+## Proje Yapısı
 
-## Bilinen sınırlamalar / notlar
+| Yol | Açıklama |
+| --- | --- |
+| `index.html` | Tek sayfalık uygulama iskeleti, lobi, oyun ekranı ve diyaloglar |
+| `manifest.webmanifest` | PWA web uygulaması bildirimi |
+| `css/style.css` | Taktik tahtası teması, Karnaugh ızgarası ve mobil uyumlu stiller |
+| `assets/` | Uygulama ikonu, forma ve eksen SVG ikonları (arma/logo içermez) |
+| `js/config.js` | Marka (`BRAND`), ağ sağlayıcısı (`NET`), oyun eşikleri (`SETTINGS`) ve etiketler |
+| `js/engine.js` | Saf oyun mantığı: K-Map geometrisi, tahta üretimi, arama ve durum reducer'ı |
+| `js/app.js` | DOM arayüzü, zamanlayıcı, URL parametreleri (`?oda=`, `?g=`, `?dev`) ve oyun akışı |
+| `js/net.js` | Online oda katmanı (`PeerJS` WebRTC ve `Firebase` Realtime Database istemcileri) |
+| `js/vendor/peerjs.min.js` | Tarayıcı için paketlenmiş PeerJS kütüphanesi |
+| `data/players.json` | Çevrimdışı üretilmiş statik oyuncu, kulüp ve milliyet veritabanı |
+| `scripts/build-data.mjs` | Wikidata ve Wikipedia'dan `data/players.json` ve `data/report.json` üreten betik |
+| `scripts/reference.mjs` | Ligler, 1992–93'ten bugüne şampiyonlar, Avrupa finalleri ve milli turnuva referansları |
+| `scripts/check-data.mjs` | Üretilen verinin şema, kapsam ve bilinen gerçekler kalite kapısı |
+| `scripts/test.mjs` | Bağımlılıksız oyun motoru ve veri doğrulama testleri |
+| `scripts/lib/net.mjs` | SPARQL ve MediaWiki API istemcisi, disk önbelleği (`scripts/.cache/`) ve yeniden deneme |
+| `.github/workflows/ci.yml` | Her push ve PR'da motor testlerini ve veri kontrolünü çalıştıran iş akışı |
+| `.github/workflows/data.yml` | Her pazartesi veriyi güncelleyip değişiklik varsa PR açan iş akışı |
+| `docs/ONLINE.md` | Online mimari, PeerJS sınırları, Firebase ve özel PeerJS sunucusu kurulumu |
+| `docs/DATA.md` | Veri üretim hattı, `players.json` şeması, sınırlamalar ve yeni eksen ekleme rehberi |
 
-- **Kupa hesabı yıl hassasiyetindedir:** Ocak ayında ayrılan bir oyuncu, o sezonun şampiyonluğunu "kazanmış" görünebilir. Kaba ama oyun için kabul edilebilir; hassaslaştırmak isterseniz `stintCoversSeason` fonksiyonunu ay bazlı yapın.
-- **Dünya Kupası / EURO** kazananları, "turnuvaya katıldı (P1344) + kazanan ülke vatandaşı (P27)" yaklaşımıyla bulunur. Wikidata'da P1344 verisi eksik olan oyuncular atlanabilir.
-- **Wikidata etiketleri** önce Türkçe, yoksa İngilizce gelir.
-- Kulüp eklemek/çıkarmak için `js/config.js` içindeki `CLUBS` tablosunu düzenleyin ve şampiyonluk tablolarını güncelleyin; sonra sitedeki "Veriyi yenile" ile tekrar indirin.
-- SPARQL endpoint'i yoğunlukta yavaşlayabilir; indirme başarısız olursa tekrar deneyin.
+## Yerelde Çalıştırma
 
-## Yol haritası fikirleri
+Uygulama ES modülleri (`<script type="module">`) ve `fetch("data/players.json")` kullandığından `index.html` dosyasını `file://` protokolüyle doğrudan çift tıklayarak açmak tarayıcı CORS kısıtlamasına takılır. Proje kök dizininde basit bir yerel HTTP sunucusu başlatın:
 
-- Veriyi build-time'da çekip `data/players.json` olarak repoya gömmek (GitHub Action ile haftalık güncelleme) — ziyaretçinin indirme beklememesi için.
-- Kare başına kalan cevap sayısı ipucu, süre sınırı, çalma hakkı limiti.
-- Tek kişilik mod (bota karşı).
+```bash
+npx serve .
+# veya Python ile:
+py -m http.server 8000
+```
+
+Ardından tarayıcıda ilgili adresi (ör. `http://localhost:3000` veya `http://localhost:8000`) açın. Depoda henüz `data/players.json` yoksa önce aşağıdaki veri üretim komutunu çalıştırın.
+
+## Veri Üretimi ve Testler
+
+Betikler harici npm paketi gerektirmez; **Node.js 22+** yeterlidir:
+
+```bash
+# Wikidata + Wikipedia'dan data/players.json ve data/report.json üretir
+node scripts/build-data.mjs
+
+# Disk önbelleğini (scripts/.cache/) yok sayarak sıfırdan üretir
+KAREAS_CACHE_TTL_H=0 node scripts/build-data.mjs
+
+# Veri bütünlüğünü ve bilinen futbol gerçeklerini doğrular
+node scripts/check-data.mjs
+
+# Oyun motoru birim testlerini (ve varsa gerçek veri testlerini) çalıştırır
+node scripts/test.mjs
+```
+
+`.github/workflows/data.yml` iş akışı her pazartesi `04:00 UTC`'de (veya *Actions* sekmesinden elle tetiklendiğinde) veriyi yeniden üretir, kalite kontrolünden ve testlerden geçirir ve fark oluşmuşsa otomatik bir Pull Request açar.
+
+## Yayınlama (GitHub Pages ve Özel Alan Adı)
+
+### GitHub Pages
+
+1. Depoda güncel `data/players.json` dosyasının bulunduğundan emin olun (yerelde üretip commit'leyebilir veya GitHub'da **Actions → Haftalık veri güncellemesi → Run workflow** ile oluşturulan PR'ı birleştirebilirsiniz).
+2. GitHub deponuzda **Settings → Pages** menüsüne gidin.
+3. **Build and deployment → Source** altında **Deploy from a branch** seçin; dal olarak `main` ve klasör olarak `/ (root)` ayarlayıp **Save** düğmesine basın.
+
+### Özel Alan Adı (Custom Domain)
+
+1. Depo kök dizinine alan adınızı tek satır olarak içeren `CNAME` adlı bir dosya ekleyin (ör. `kareas.ornek.com` veya `ornek.com`).
+2. Alan adı sağlayıcınızın DNS yönetim panelinde kayıtları tanımlayın:
+   - **Alt alan adı (`www` veya `oyun.ornek.com`) için:** `<kullanici-adiniz>.github.io` hedefine yönlenen bir `CNAME` kaydı ekleyin.
+   - **Kök alan adı (`ornek.com`) için:** GitHub Pages IPv4 adreslerine dört adet `A` kaydı (`185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`) ve isteğe bağlı olarak IPv6 için dört adet `AAAA` kaydı (`2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`) tanımlayın.
+3. **Settings → Pages → Custom domain** alanına alan adınızı kaydedin. DNS doğrulaması tamamlandıktan sonra **Enforce HTTPS** kutusunu işaretleyin.
+
+## Lisans ve Atıf Notları
+
+- **Veri kaynakları:** Oyuncu, kulüp ve sezon verileri [Wikidata](https://www.wikidata.org/) (**CC0 1.0** kamu malı) ile İngilizce [Wikipedia](https://en.wikipedia.org/) sezon ve turnuva kadro sayfalarından (**CC BY-SA 4.0** — atıf ve aynı lisansla paylaşım koşuluyla) derlenmiştir.
+- **Markalar ve görseller:** Oyunda geçen kulüp, lig ve turnuva adları ilgili hak sahiplerinin ticari markalarıdır ve yalnızca bilgi oyunu kapsamında tanımlayıcı ifade olarak kullanılmaktadır. Projede kulüp arması, federasyon amblemi veya turnuva logosu kullanılmaz.
