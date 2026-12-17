@@ -4,7 +4,7 @@
 // Yerel ve online oyun aynı reducer'ı kullanır; online modda
 // yalnızca ev sahibi reducer'ı çalıştırır, misafir durumu alır.
 // ============================================================
-import { SETTINGS, TROPHIES, LEAGUE_NAMES, LEAGUE_LOC, POSITIONS, CLUB_SHORT, NAT_SHORT, FEATURED_CLUBS } from "./config.js";
+import { SETTINGS, TROPHIES, LEAGUE_NAMES, LEAGUE_LOC, POSITIONS, CLUB_SHORT, NAT_SHORT, FEATURED_CLUBS, LEVEL_POOLS } from "./config.js";
 
 // ---------- Tahta geometrisi ----------
 // 2 satır × 4 sütun. Sütunlar Gray kodu sırasında: BC = 00, 01, 11, 10
@@ -38,6 +38,23 @@ export class Dataset {
     const featured = raw.clubs.filter(c => FEATURED_CLUBS[c.i]).map(c => c.i);
     this.clubPool = featured.length >= 8 ? featured : raw.clubs.filter(c => c.seasons >= SETTINGS.minClubSeasons).map(c => c.i);
     this.trophyPool = Object.keys(TROPHIES).filter(k => this.players.filter(p => p.t.includes(k)).length >= SETTINGS.minTrophyCount);
+  }
+  // Seviyeye göre kriter havuzları: kulüp, kupa, milliyet (bkz. config.js LEVEL_POOLS)
+  levelPools(level) {
+    const L = LEVEL_POOLS[level];
+    if (!L) return null;
+    (this._lvl ||= new Map());
+    if (this._lvl.has(level)) return this._lvl.get(level);
+    let club;
+    if (Array.isArray(L.clubs)) club = L.clubs.filter(q => this.clubByQ.has(q));
+    else if (L.clubs === "wide") club = [...new Set([...this.clubPool, ...this.clubs.filter(c => c.seasons >= SETTINGS.minClubSeasons).map(c => c.i)])];
+    else club = this.clubPool;
+    const trophy = Array.isArray(L.trophies) ? L.trophies.filter(k => this.trophyPool.includes(k))
+      : L.trophies === "all-but-uecl" ? this.trophyPool.filter(k => k !== "uecl") : this.trophyPool;
+    const nat = Array.isArray(L.nats) ? this.natPool.filter(q => L.nats.includes(q)) : this.natPool.slice(0, L.natTop ?? Infinity);
+    const out = { club, trophy, nat };
+    this._lvl.set(level, out);
+    return out;
   }
   // Bir eksen değerini sağlayan oyuncuların bit maskesi (hızlı kesişim için)
   mask(type, v) {
@@ -210,25 +227,37 @@ export function cellCounts(ds, inst) {
   return Array.from({ length: CELLS }, (_, i) => cellCount(ds, inst, i));
 }
 
-// Zorluk: her karede en az "need" tane, Wikipedia'da en az "famous" dilde sayfası olan oyuncu
+// Zorluk seviyeleri. Her karede:
+//   min:  en az bu kadar doğru cevap (toplam seçenek)
+//   need: bunlardan en az bu kadarı tanınmış olmalı (Wikipedia'da en az "famous" dilde sayfası olan)
+// Kriter havuzları (hangi kulüp/kupa/ülke çıkabilir) config.js LEVEL_POOLS'ta.
 export const DIFFICULTY = {
-  kolay: { famous: 30, need: 3 },
-  normal: { famous: 20, need: 2 },
-  zor: null,
+  kolay: { min: 12, famous: 30, need: 6 },   // her karede ≥12 cevap, ≥6 tanesi çok bilinen
+  normal: { min: 8, famous: 20, need: 4 },
+  zor: { min: 5, famous: 0, need: 0 },
 };
+function poolOf(ds, type, level) {
+  const lp = level ? ds.levelPools(level) : null;
+  if (lp && lp[type]) return lp[type];
+  return AXIS[type].pool(ds);
+}
 
 // Rastgele, her karesi çözülebilir kriter üretimi
 export function generate(ds, seed = Date.now(), opts = {}) {
   const r = rng(seed);
-  const min = opts.minAnswers ?? SETTINGS.minAnswersPerCell;
-  const max = opts.maxAttempts ?? SETTINGS.maxGenAttempts;
   const lvl = DIFFICULTY[opts.level] || null;
+  const min = opts.minAnswers ?? lvl?.min ?? SETTINGS.minAnswersPerCell;
+  const max = opts.maxAttempts ?? SETTINGS.maxGenAttempts;
+  // Şablonu seçip onunla birkaç yüz kez değer dener: böylece zor çözülen (kulüplü) şablonlar
+  // da ağırlıklarına yakın sıklıkta çıkar, kolay çözülenler (lig + milliyet + mevki) baskın olmaz.
+  const perTpl = opts.perTemplate ?? 200;
+  let tpl = null;
   for (let n = 0; n < max; n++) {
-    const tpl = pickWeighted(r);
+    if (n % perTpl === 0) tpl = pickWeighted(r);
     const inst = [];
     let ok = true;
     for (const type of tpl) {
-      let pool = AXIS[type].pool(ds);
+      let pool = poolOf(ds, type, lvl ? opts.level : null);
       // Yönlendirme: önceki eksenlerin her değeriyle yeterince ortak oyuncusu olan adaylar
       if (inst.length && r() < 0.85) {
         const T = min * 3;
@@ -249,7 +278,7 @@ export function generate(ds, seed = Date.now(), opts = {}) {
     let feasible = true;
     for (let i = 0; i < CELLS && feasible; i++) {
       if (cellCount(ds, inst, i) < min) feasible = false;
-      else if (lvl && cellCount(ds, inst, i, lvl.famous) < lvl.need) feasible = false;
+      else if (lvl?.need && cellCount(ds, inst, i, lvl.famous) < lvl.need) feasible = false;
     }
     if (feasible) return inst;
   }

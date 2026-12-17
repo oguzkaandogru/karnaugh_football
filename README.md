@@ -21,7 +21,11 @@
   - **Kupa (`trophy`):** Şampiyonlar Ligi, UEFA Kupası / Avrupa Ligi, Konferans Ligi, Dünya Kupası, EURO, Copa América, Afrika Uluslar Kupası ve 6 ligin şampiyonlukları.
   - **Mevki (`pos`):** Kaleci, Defans, Orta saha, Forvet.
 - **Çözülebilirlik garantisi:** Üretilen her tahtada 8 karenin tamamında en az 3 geçerli cevap (`SETTINGS.minAnswersPerCell`) bulunduğu doğrulanır; mantıksal çakışmalar (ör. kulüp ile kendi liginin aynı oyunda çıkması) engellenir.
-- **Zorluk:** Kolay / Normal / Zor. Kolay ve Normal, her karede yeterince tanınmış (Wikipedia'da çok dilde sayfası olan) oyuncu bulunmasını şart koşar (`DIFFICULTY`, `js/engine.js`).
+- **Zorluk:** Kolay / Normal / Zor. Seviye iki şeyi belirler: hangi kriterlerin çıkabileceği (`LEVEL_POOLS`, `js/config.js`) ve her karede en az kaç doğru cevap olacağı (`DIFFICULTY`, `js/engine.js`).
+  - **Kolay:** yalnızca 21 büyük kulüp (Real Madrid, Barcelona, Man Utd, Bayern, Juventus, Galatasaray…), büyük kupalar (Şampiyonlar Ligi, Dünya Kupası, EURO, büyük lig şampiyonlukları…) ve futbolun 13 büyük ülkesi. Her karede en az 12 cevap, bunların en az 6’sı çok bilinen oyuncu (Wikipedia’da 30+ dilde sayfası olan).
+  - **Normal:** 74 öne çıkan kulüp, Konferans Ligi dışındaki kupalar, en kalabalık 40 ülke. Her karede en az 8 cevap, en az 4’ü bilinen oyuncu (20+ dil).
+  - **Zor:** 1993’ten beri en az 12 üst lig sezonu olan 129 kulüp, tüm kupalar ve ülkeler. Her karede en az 5 cevap.
+  - Tahta üretimi önce bir şablon seçip onunla yüzlerce değer dener; böylece eşik yükselse de kulüplü tahtalar kaybolmaz.
 - **Günün tahtası:** Herkese aynı tahta (İstanbul saatine göre tarih tohumu). Belirli bir gün için elle seçmek isterseniz `data/daily.json` içine `{"2026-12-24": "tahta kodu"}` yazın.
 - **Oyun sonu:** Bir kareye dokununca o karenin en bilinen doğru cevapları listelenir.
 - **Yerel ve online oyun:** Aynı ekranda iki kişi veya 5 karakterli davet kodu / `?oda=KOD` bağlantısıyla uzaktan oynanabilir. Online oyunda takma ad seçilir; yeni tahta, rövanş ve beraberlik iki tarafın onayıyla olur (Firebase Realtime Database üzerinden, her ağda; isteğe bağlı WebRTC/PeerJS — ayrıntılar için [docs/ONLINE.md](docs/ONLINE.md)).
