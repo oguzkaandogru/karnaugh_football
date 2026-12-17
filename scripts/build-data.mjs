@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ============================================================
-// Kare As: veri üretimi
+// Karnaugh Football: veri üretimi
 // Wikidata + Wikipedia'dan oyuncu veritabanını üretir ve
 // data/players.json olarak yazar. Ziyaretçi tarayıcısı hiçbir
 // zaman Wikidata'ya gitmez; site yalnızca bu statik dosyayı okur.

@@ -1,6 +1,6 @@
 # Veri Hattı ve Şema Rehberi
 
-Kare As'ta ziyaretçi tarayıcısı hiçbir zaman Wikidata veya Wikipedia'ya ağ isteği göndermez. Tüm oyuncu, kulüp, milliyet ve kupa verileri `scripts/build-data.mjs` betiğiyle çevrimdışı üretilir ve statik `data/players.json` dosyasına yazılır.
+Karnaugh Football'da ziyaretçi tarayıcısı hiçbir zaman Wikidata veya Wikipedia'ya ağ isteği göndermez. Tüm oyuncu, kulüp, milliyet ve kupa verileri `scripts/build-data.mjs` betiğiyle çevrimdışı üretilir ve statik `data/players.json` dosyasına yazılır.
 
 ---
 

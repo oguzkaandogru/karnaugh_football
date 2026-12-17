@@ -1,5 +1,5 @@
 // ============================================================
-// Kare As: ağ katmanı
+// Karnaugh Football: ağ katmanı
 // Oyun mantığı bu dosyayı yalnızca şu arayüzle kullanır:
 //   const link = await openRoom({ role: "host"|"guest", code })
 //   link.send(obj) · link.on("message"|"peer-join"|"peer-left"|"error", fn) · link.close()

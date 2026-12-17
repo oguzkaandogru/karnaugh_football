@@ -1,6 +1,6 @@
-# Kare As
+# Karnaugh Football
 
-**Kare As**, Karnaugh haritası düzeninde 2×4'lük bir tahtada oynanan iki kişilik futbol bilgi oyunudur. Tamamen statik bir web uygulamasıdır; derleme (build) adımı veya uygulama sunucusu olmadan doğrudan GitHub Pages üzerinde çalışır. Oyun adı ve sloganı `js/config.js` içindeki `BRAND` nesnesinden özelleştirilebilir.
+**Karnaugh Football**, Karnaugh haritası düzeninde 2×4'lük bir tahtada oynanan iki kişilik futbol bilgi oyunudur. Tamamen statik bir web uygulamasıdır; derleme (build) adımı veya uygulama sunucusu olmadan doğrudan GitHub Pages üzerinde çalışır. Oyun adı ve sloganı `js/config.js` içindeki `BRAND` nesnesinden özelleştirilebilir.
 
 ## Nasıl Oynanır?
 

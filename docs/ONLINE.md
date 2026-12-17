@@ -1,6 +1,6 @@
 # Online Oyun Altyapısı
 
-Kare As, statik bir sitede sunucu kodu çalıştırmadan iki oyuncuyu eşleştirmek için `js/net.js` içinde soyutlanmış iki farklı ağ sağlayıcısını destekler:
+Karnaugh Football, statik bir sitede sunucu kodu çalıştırmadan iki oyuncuyu eşleştirmek için `js/net.js` içinde soyutlanmış iki farklı ağ sağlayıcısını destekler:
 
 1. **`firebase` (varsayılan, Aralık 2026’dan beri):** **Firebase Realtime Database** üzerinden mesaj kuyruğu (proje: `karnaughfootball`, bölge: `europe-west1`). Mesajlar Google sunucusundan geçtiği için mobil veri, operatör NAT’ı ve şirket ağlarında da çalışır.
 2. **`peer`:** PeerJS üzerinden tarayıcıdan tarayıcıya doğrudan **WebRTC** veri kanalı. Hesap gerektirmez, ama aracı (TURN) sunucusu olmadığından farklı ağlardaki cihazlar çoğu zaman bağlanamaz (mobil veride zaman aşımı). Yalnızca aynı ağda güvenilirdir.
@@ -107,7 +107,7 @@ export const NET = {
 
 Firebase'in ücretsiz **Spark** planı kredi kartı gerektirmez ve **ticari kullanıma izin verir**. Realtime Database için Spark planı limitleri:
 
-| Kaynak | Ücretsiz (Spark) Limiti | Kare As'taki Karşılığı |
+| Kaynak | Ücretsiz (Spark) Limiti | Karnaugh Football'daki Karşılığı |
 | --- | --- | --- |
 | Eşzamanlı bağlantı | **100 bağlantı** | Yaklaşık **50 eşzamanlı online oda** (her oyuncu 1 bağlantı açar) |
 | Depolama alanı | **1 GB** | Mesajlar okunduğu an, odalar ise kapandığı an silindiğinden kalıcı kullanım **~0 KB** düzeyindedir |

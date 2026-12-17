@@ -1,11 +1,11 @@
 // ============================================================
-// Kare As: yapılandırma
+// Karnaugh Football: yapılandırma
 // Marka adı, etiketler ve oyun ayarları burada. Veri üretimine
 // ait referans tablolar scripts/reference.mjs içindedir.
 // ============================================================
 
 export const BRAND = {
-  name: "Kare As",
+  name: "Karnaugh Football",
   tagline: "Üç şartı sağlayan futbolcuyu bul, dört kareyi birleştir.",
   peerPrefix: "kareas-v2-",   // PeerJS oda kimliği öneki (sürüm değişirse eski odalarla karışmaz)
 };

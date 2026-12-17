@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kare As: veri kalite kontrolü. Yapı bozuksa ya da bilinen gerçekler
+// Karnaugh Football: veri kalite kontrolü. Yapı bozuksa ya da bilinen gerçekler
 // tutmuyorsa sıfırdan farklı kodla çıkar (CI ve haftalık güncelleme bunu kullanır).
 import fs from "node:fs";
 import path from "node:path";

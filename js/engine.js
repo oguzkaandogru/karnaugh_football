@@ -1,5 +1,5 @@
 // ============================================================
-// Kare As: oyun motoru (saf mantık, DOM yok)
+// Karnaugh Football: oyun motoru (saf mantık, DOM yok)
 // Hem tarayıcıda (ES modülü) hem Node testlerinde çalışır.
 // Yerel ve online oyun aynı reducer'ı kullanır; online modda
 // yalnızca ev sahibi reducer'ı çalıştırır, misafir durumu alır.
