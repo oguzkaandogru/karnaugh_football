@@ -13,9 +13,17 @@ export const BRAND = {
 // Online oyun altyapısı. "peer": WebRTC, hesap gerekmez (varsayılan).
 // "firebase": Firebase konsolundan Web App config nesnesini aşağı yapıştırın
 // ve provider'ı "firebase" yapın (bkz. docs/ONLINE.md).
+// Firebase web ayarları gizli değildir (her web uygulamasında herkese açık durur);
+// erişimi firebase/database.rules.json kuralları sınırlar.
 export const NET = {
-  provider: "peer",
-  firebase: null, // { apiKey, authDomain, databaseURL, projectId, appId }
+  provider: "firebase",
+  firebase: {
+    apiKey: "AIzaSyAjmmcGX2ey1HPROSqxkaEueEBMcG4c1iw",
+    authDomain: "karnaughfootball.firebaseapp.com",
+    databaseURL: "https://karnaughfootball-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "karnaughfootball",
+    appId: "1:465798035152:web:8a7cb77e749284ea8210d5",
+  },
 };
 
 export const SETTINGS = {
