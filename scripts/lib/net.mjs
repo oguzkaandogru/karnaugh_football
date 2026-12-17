@@ -29,7 +29,7 @@ async function cached(key, fn) {
 async function getJson(url, opts = {}, tries = 9) {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetch(url, { ...opts, headers: { "User-Agent": UA, Accept: "application/json", ...(opts.headers || {}) } });
+      const r = await fetch(url, { signal: AbortSignal.timeout(90000), ...opts, headers: { "User-Agent": UA, Accept: "application/json", ...(opts.headers || {}) } });
       if (r.ok) return await r.json();
       if ((r.status === 429 || r.status >= 500) && i < tries - 1) {
         const ra = Number(r.headers.get("retry-after")) || 0;
@@ -45,7 +45,7 @@ async function getJson(url, opts = {}, tries = 9) {
 }
 
 let lastSparql = 0;
-export async function sparql(query) {
+export async function sparql(query, { tries = 9 } = {}) {
   return cached("sparql:" + query, async () => {
     const wait = lastSparql + 400 - Date.now();
     if (wait > 0) await sleep(wait);
@@ -54,7 +54,7 @@ export async function sparql(query) {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/sparql-results+json" },
       body: "format=json&query=" + encodeURIComponent(query),
-    });
+    }, tries);
     return j.results.bindings.map(b => {
       const o = {};
       for (const [k, v] of Object.entries(b)) o[k] = v.value.replace("http://www.wikidata.org/entity/", "");

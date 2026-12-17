@@ -131,35 +131,56 @@ async function squads(clubQids) {
       OPTIONAL { ?s pq:P1350 ?apps. }
     }`);
     for (const r of rows) {
-      stints.push({
-        p: r.p, club,
-        s: parseTime(r.st, r.sp, false),
-        e: parseTime(r.en, r.ep, true),
-        // Yalnızca yıl biliniyorsa lig katılımı için geniş sınırlar (1 Ocak / 31 Aralık)
-        sl: r.st && +r.sp <= 9 ? Date.UTC(+r.st.slice(0, 4), 0, 1) : null,
-        el: r.en && +r.ep <= 9 ? Date.UTC(+r.en.slice(0, 4), 11, 31) : null,
-        apps: r.apps != null ? +r.apps : null,
-      });
+      let s = parseTime(r.st, r.sp, false), e = parseTime(r.en, r.ep, true);
+      // Lig katılımı için yalnızca yılı bilinen tarihler geniş okunur (1 Ocak / 31 Aralık):
+      // doğru cevabı reddetmek, sınırdaki bir cevabı kabul etmekten daha kötü
+      let sl = r.st && +r.sp <= 9 ? Date.UTC(+r.st.slice(0, 4), 0, 1) : null;
+      let el = r.en && +r.ep <= 9 ? Date.UTC(+r.en.slice(0, 4), 11, 31) : null;
+      // Aynı yıl başlayıp biten, yalnızca yılı bilinen dönem: çoğunlukla kış kiralığı (Ocak–Haziran)
+      if (r.st && r.en && +r.sp <= 9 && +r.ep <= 9 && r.st.slice(0, 4) === r.en.slice(0, 4)) {
+        const y = +r.st.slice(0, 4);
+        s = sl = Date.UTC(y, 0, 1); e = el = Date.UTC(y, 5, 30);
+      }
+      stints.push({ p: r.p, club, s, e, sl, el, apps: r.apps != null ? +r.apps : null });
     }
     if (++done % 50 === 0) log(`   ${done}/${clubQids.length} kulüp`);
   });
   return stints;
 }
 
+// Oyuncu listesi üzerinden toplu sorgu. Wikidata ağır sorguyu zaman aşımında yarıda keserse
+// parti ikiye bölünerek yeniden denenir; en küçük parçada da olmazsa uyarı verilip atlanır.
+async function batchedSparql(ids, size, mk, label) {
+  const sorted = [...ids].sort();
+  const run = async b => {
+    try { return await sparql(mk(b.map(q => "wd:" + q).join(" ")), { tries: 3 }); }
+    catch (e) {
+      if (b.length <= 10) { warn(`${label}: ${b.length} oyuncu alınamadı (${String(e.message).slice(0, 60)})`); return []; }
+      const h = b.length >> 1;
+      return [...await run(b.slice(0, h)), ...await run(b.slice(h))];
+    }
+  };
+  const batches = [];
+  for (let i = 0; i < sorted.length; i += size) batches.push(sorted.slice(i, i + size));
+  const out = [];
+  await pool(batches, 2, async b => { out.push(...await run(b)); });
+  return out;
+}
+
 // Kapsam dışı kulüplerdeki dönemler (kiralıklar için): yalnızca başlangıç tarihi bilinenler
 async function otherStints(qids, known) {
   log(`   diğer kulüp dönemleri (${qids.length} oyuncu)`);
+  const rows = await batchedSparql(qids, 150, V => `SELECT DISTINCT ?p ?c ?st ?sp ?en ?ep WHERE { VALUES ?p { ${V} }
+    ?p p:P54 ?s. ?s ps:P54 ?c. ?s pqv:P580 ?sv. ?sv wikibase:timeValue ?st; wikibase:timePrecision ?sp.
+    OPTIONAL { ?s pqv:P582 ?ev. ?ev wikibase:timeValue ?en; wikibase:timePrecision ?ep. }
+    FILTER EXISTS { ?c wdt:P31 ?cc. VALUES ?cc { wd:Q476028 wd:Q103229495 wd:Q847017 } } }`, "diğer dönemler");
   const out = [];
-  const sorted = [...qids].sort();
-  const batches = [];
-  for (let i = 0; i < sorted.length; i += 300) batches.push(sorted.slice(i, i + 300));
-  await pool(batches, 2, async b => {
-    const rows = await sparql(`SELECT ?p ?c ?st ?sp ?en ?ep WHERE { VALUES ?p { ${b.map(q => "wd:" + q).join(" ")} }
-      ?p p:P54 ?s. ?s ps:P54 ?c. ?s pqv:P580 ?sv. ?sv wikibase:timeValue ?st; wikibase:timePrecision ?sp.
-      OPTIONAL { ?s pqv:P582 ?ev. ?ev wikibase:timeValue ?en; wikibase:timePrecision ?ep. }
-      ?c wdt:P31 wd:Q476028. }`);
-    for (const r of rows) if (!known.has(r.c)) out.push({ p: r.p, club: r.c, s: parseTime(r.st, r.sp, false), e: parseTime(r.en, r.ep, true), other: true });
-  });
+  for (const r of rows) {
+    if (known.has(r.c)) continue;
+    let s = parseTime(r.st, r.sp, false), e = parseTime(r.en, r.ep, true);
+    if (r.en && +r.sp <= 9 && +r.ep <= 9 && r.st.slice(0, 4) === r.en.slice(0, 4)) { const y = +r.st.slice(0, 4); s = Date.UTC(y, 0, 1); e = Date.UTC(y, 5, 30); }
+    out.push({ p: r.p, club: r.c, s, e, other: true });
+  }
   return out;
 }
 
@@ -393,27 +414,41 @@ async function main() {
   const info = await playerInfo([...byPlayer.keys()]);
   const known = new Set(allClubs);
   const others = new Map();
-  for (const o of await otherStints([...byPlayer.keys()], known)) {
+  // Yalnızca kupa kazanmış kulüplerde dönemi olan oyuncular için gerekli
+  const trophyClubs = new Set([...cupTitles].map(t => cupQ.get(t)).filter(Boolean));
+  const needOther = [...byPlayer].filter(([, st]) => st.some(x => trophyClubs.has(x.club))).map(([pid]) => pid);
+  for (const o of await otherStints(needOther, known)) {
     if (!others.has(o.p)) others.set(o.p, []);
     others.get(o.p).push(o);
   }
   const ntc = await nationalTeamCountries();
-  const ntStints = new Map(); // oyuncu → A milli takımının ülkesi
+  // oyuncu → A milli takımının ülkesi. Eski sınıf (Q6979593) genç/B takımlarını da içerdiği için
+  // yalnızca spor uyruğu hiç girilmemişse kullanılır.
+  const ntStints = new Map();
   for (const [pid, x] of info) {
     let best = null;
     for (const t of x.nt || []) { const v = ntc.get(t); if (v && (!best || v.pri > best.pri)) best = v; }
-    if (best) ntStints.set(pid, best.c);
+    // İngiltere/İskoçya/Galler takımlarının ülkesi (P17) Birleşik Krallık: spor uyruğu daha doğru
+    if (best && best.c !== "Q145" && (best.pri === 2 || !x.sport.length)) ntStints.set(pid, best.c);
+  }
+  // Birden çok ülkenin A milli takımında oynayanlar (ör. Hajrović: İsviçre → Bosna-Hersek): son başlayan
+  {
+    const multi = [...info].filter(([, x]) => new Set((x.nt || []).filter(t => ntc.get(t)?.pri === 2).map(t => ntc.get(t).c)).size > 1).map(([pid]) => pid).sort();
+    const rows = await batchedSparql(multi, 100, V => `SELECT ?p ?t ?st WHERE { VALUES ?p { ${V} }
+      ?p p:P54 ?s. ?s ps:P54 ?t; pq:P580 ?st. ?t wdt:P31 wd:Q135408445. }`, "milli takım tarihleri");
+    const last = new Map();
+    for (const r of rows) { const c = ntc.get(r.t)?.c; if (c && c !== "Q145" && (!last.has(r.p) || r.st > last.get(r.p).st)) last.set(r.p, { c, st: r.st }); }
+    for (const [pid, v] of last) ntStints.set(pid, v.c);
+    log(`   birden çok A milli takım: ${multi.length}`);
   }
 
   // Birleşik Krallık vatandaşlarını doğum yerinden İngiltere/İskoçya/Galler/K. İrlanda'ya ayır
   const ukHome = new Map();
   {
     const uk = [...info].filter(([pid, x]) => !x.sport.length && !ntStints.has(pid) && x.cit.includes("Q145")).map(([pid]) => pid).sort();
-    for (let i = 0; i < uk.length; i += 250) {
-      const rows = await sparql(`SELECT ?p ?h WHERE { VALUES ?p { ${uk.slice(i, i + 250).map(q => "wd:" + q).join(" ")} }
-        VALUES ?h { wd:Q21 wd:Q22 wd:Q25 wd:Q26 } ?p wdt:P19 ?pl. ?pl wdt:P131* ?h. }`);
-      for (const r of rows) if (!ukHome.has(r.p)) ukHome.set(r.p, r.h);
-    }
+    const rows = await batchedSparql(uk, 100, V => `SELECT ?p ?h WHERE { VALUES ?p { ${V} }
+      VALUES ?h { wd:Q21 wd:Q22 wd:Q25 wd:Q26 } ?p wdt:P19 ?pl. ?pl wdt:P131* ?h. }`, "doğum yeri");
+    for (const r of rows) if (!ukHome.has(r.p)) ukHome.set(r.p, r.h);
     log(`   Birleşik Krallık ayrıştırması: ${ukHome.size}/${uk.length}`);
   }
 
@@ -452,7 +487,8 @@ async function main() {
     let best = null;
     for (const s of st.concat(oth)) {
       if (s.approx || s.s == null || s.s > t || (s.e != null && s.e < t)) continue;
-      if (!best || s.s > best.s || (s.s === best.s && s.club === club)) best = s;
+      // Eşit başlangıçta kısa olan (kiralık) kazanır
+      if (!best || s.s > best.s || (s.s === best.s && (s.e ?? Infinity) < (best.e ?? Infinity))) best = s;
     }
     return !!best && best.club === club;
   };
@@ -494,7 +530,7 @@ async function main() {
 
     const cit = [...inf.cit].sort((a, b) => (a === "Q145") - (b === "Q145"));
     const nt = ntStints.get(pid);
-    const nat = canonNat((inf.sport.length > 1 && nt) || inf.sport[0] || nt || ukHome.get(pid) || cit[0] || null);
+    const nat = canonNat(nt || inf.sport[0] || ukHome.get(pid) || cit[0] || null);
     if (nat) natCounts.set(nat, (natCounts.get(nat) || 0) + 1);
     const ci = [...clubs].map(q => {
       if (!clubIndex.has(q)) { clubIndex.set(q, clubList.length); clubList.push(q); }
