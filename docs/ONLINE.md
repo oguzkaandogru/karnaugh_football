@@ -2,8 +2,8 @@
 
 Kare As, statik bir sitede sunucu kodu çalıştırmadan iki oyuncuyu eşleştirmek için `js/net.js` içinde soyutlanmış iki farklı ağ sağlayıcısını destekler:
 
-1. **`peer` (varsayılan):** PeerJS üzerinden tarayıcıdan tarayıcıya doğrudan **WebRTC** veri kanalı. Hesap veya kurulum gerektirmez.
-2. **`firebase` (isteğe bağlı):** **Firebase Realtime Database** üzerinden mesaj kuyruğu. Güvenlik duvarı / NAT engellerine takılmaz ve üretim ortamı için daha kararlıdır.
+1. **`firebase` (varsayılan, Aralık 2026’dan beri):** **Firebase Realtime Database** üzerinden mesaj kuyruğu (proje: `karnaughfootball`, bölge: `europe-west1`). Mesajlar Google sunucusundan geçtiği için mobil veri, operatör NAT’ı ve şirket ağlarında da çalışır.
+2. **`peer`:** PeerJS üzerinden tarayıcıdan tarayıcıya doğrudan **WebRTC** veri kanalı. Hesap gerektirmez, ama aracı (TURN) sunucusu olmadığından farklı ağlardaki cihazlar çoğu zaman bağlanamaz (mobil veride zaman aşımı). Yalnızca aynı ağda güvenilirdir.
 
 Oyun motoru ve arayüz (`js/app.js`), hangi sağlayıcının seçildiğini bilmez; yalnızca `openRoom({ role: "host" | "guest", code })` arayüzünü (`send`, `on`, `close`) kullanır.
 
@@ -51,10 +51,12 @@ NAT ve genel sinyal sunucusu kısıtlamalarını ortadan kaldırmak için Fireba
 
 `js/net.js` veritabanında yalnızca şu geçici yapıyı kullanır:
 
-- `rooms/{code}/host`: `{ at: <zaman_damgası> }` — ev sahibi varlık kaydı (`onDisconnect` ile ev sahibi ayrıldığında tüm `rooms/{code}` düğümü otomatik silinir; olası kalıntılar için 6 saatten eski odaların üzerine yazılabilir).
-- `rooms/{code}/guest`: `{ at: <zaman_damgası> }` — misafir varlık kaydı (`onDisconnect` ile misafir ayrıldığında silinir).
+- `rooms/{code}/host`: `{ at }` — ev sahibi varlık kaydı. Bağlantı her kurulduğunda yeniden yazılır, kopunca sunucu (`onDisconnect`) siler. Ev sahibi “Ana ekran”a dönünce tüm `rooms/{code}` düğümü silinir; 6 saatten eski kayıtlı odaların kodu yeniden kullanılabilir.
+- `rooms/{code}/guest`: `{ at, tok }` — misafir varlık kaydı; `tok` sekmenin oturum jetonudur. Aynı jetonla dönen misafir (sayfa yenileme) kabul edilir, başka bir jetonla gelen üçüncü kişi “Bu oda dolu” uyarısı alır.
+- Karşı tarafın kaydı silinince 4 sn beklenir, sonra “bağlantı koptu” gösterilir; kısa kopmalar fark edilmez.
 - `rooms/{code}/toHost/{msgId}`: misafirden ev sahibine giden mesaj kuyruğu (ev sahibi okuduğu anda siler).
 - `rooms/{code}/toGuest/{msgId}`: ev sahibinden misafire giden mesaj kuyruğu (misafir okuduğu anda siler).
+- Her mesaj `{ j: "<JSON metni>" }` biçimindedir. Firebase dizilerdeki `null` değerleri ve boş dizileri sildiği için oyun durumu (`board: [null, …]`, `used: [[], …]`) metin olarak taşınır.
 
 ### 1. Firebase Projesi ve Web Uygulaması Oluşturun
 
@@ -77,111 +79,8 @@ Bu kurallar:
 - Okuma ve yazmayı yalnızca geçerli oda kodu biçimindeki (`4–8` karakter büyük harf/rakam) `rooms/$code` altına kısıtlar.
 - Tanımsız alanları (`$other`) reddeder ve her mesaj alanına tip ile boyut sınırları uygular.
 
-```json
-{
-  "rules": {
-    ".read": false,
-    ".write": false,
-    "rooms": {
-      "$code": {
-        ".read": "$code.matches(/^[A-Z0-9]{4,8}$/)",
-        ".write": "$code.matches(/^[A-Z0-9]{4,8}$/)",
-        ".validate": "newData.hasChild('host')",
-        "host": {
-          ".validate": "newData.hasChildren(['at']) && newData.child('at').isNumber()",
-          "at": { ".validate": "newData.isNumber()" },
-          "$other": { ".validate": false }
-        },
-        "guest": {
-          ".validate": "newData.hasChildren(['at']) && newData.child('at').isNumber()",
-          "at": { ".validate": "newData.isNumber()" },
-          "tok": { ".validate": "newData.isString() && newData.val().length <= 64" },
-          "$other": { ".validate": false }
-        },
-        "toHost": {
-          "$msg": {
-            ".validate": "newData.hasChild('k') && newData.child('k').isString() && newData.child('k').val().matches(/^(hello|act|rematch|emo)$/)",
-            "k": { ".validate": "newData.isString() && newData.val().length <= 16" },
-            "proto": { ".validate": "newData.isNumber()" },
-            "name": { ".validate": "newData.isString() && newData.val().length <= 32" },
-            "data": { ".validate": "newData.isString() && newData.val().length <= 40" },
-            "e": { ".validate": "newData.isString() && newData.val().length <= 16" },
-            "a": {
-              ".validate": "newData.hasChild('t') && newData.child('t').isString()",
-              "t": { ".validate": "newData.isString() && newData.val().length <= 16" },
-              "s": { ".validate": "newData.isNumber()" },
-              "cell": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 8" },
-              "p": { ".validate": "newData.isString() && newData.val().length <= 16" },
-              "$other": { ".validate": false }
-            },
-            "$other": { ".validate": false }
-          }
-        },
-        "toGuest": {
-          "$msg": {
-            ".validate": "newData.hasChild('k') && newData.child('k').isString() && newData.child('k').val().matches(/^(state|err|bye|emo|full)$/)",
-            "k": { ".validate": "newData.isString() && newData.val().length <= 16" },
-            "msg": { ".validate": "newData.isString() && newData.val().length <= 200" },
-            "why": { ".validate": "newData.isString() && newData.val().length <= 200" },
-            "e": { ".validate": "newData.isString() && newData.val().length <= 16" },
-            "now": { ".validate": "newData.isNumber()" },
-            "names": {
-              "$i": { ".validate": "newData.isString() && newData.val().length <= 32" }
-            },
-            "state": {
-              ".validate": "newData.hasChildren(['code', 'turn', 'moves'])",
-              "code": { ".validate": "newData.isString() && newData.val().length <= 160" },
-              "turn": { ".validate": "newData.isNumber()" },
-              "moves": { ".validate": "newData.isNumber()" },
-              "turnAt": { ".validate": "newData.isNumber()" },
-              "winner": { ".validate": "newData.isNumber() || (newData.isString() && newData.val() === 'draw')" },
-              "opts": {
-                "steal": { ".validate": "newData.isBoolean()" },
-                "unique": { ".validate": "newData.isBoolean()" },
-                "timer": { ".validate": "newData.isNumber()" },
-                "$other": { ".validate": false }
-              },
-              "board": {
-                "$cell": {
-                  "s": { ".validate": "newData.isNumber()" },
-                  "p": { ".validate": "newData.isString() && newData.val().length <= 16" },
-                  "st": { ".validate": "newData.isBoolean()" },
-                  "$other": { ".validate": false }
-                }
-              },
-              "used": {
-                "$cell": {
-                  "$idx": { ".validate": "newData.isString() && newData.val().length <= 16" }
-                }
-              },
-              "global": {
-                "$idx": { ".validate": "newData.isString() && newData.val().length <= 16" }
-              },
-              "last": {
-                "kind": { ".validate": "newData.isString() && newData.val().length <= 16" },
-                "s": { ".validate": "newData.isNumber()" },
-                "cell": { ".validate": "newData.isNumber()" },
-                "p": { ".validate": "newData.isString() && newData.val().length <= 16" },
-                "reason": { ".validate": "newData.isString() && newData.val().length <= 24" },
-                "$other": { ".validate": false }
-              },
-              "group": {
-                "$idx": { ".validate": "newData.isNumber()" }
-              },
-              "score": {
-                "$idx": { ".validate": "newData.isNumber()" }
-              },
-              "$other": { ".validate": false }
-            },
-            "$other": { ".validate": false }
-          }
-        },
-        "$other": { ".validate": false }
-      }
-    }
-  }
-}
-```
+Kuralların güncel hali repoda: [`firebase/database.rules.json`](../firebase/database.rules.json). Kuralları değiştirince aynı dosyayı konsoldaki **Rules** sekmesine yapıştırıp **Publish** deyin.
+
 
 ### 4. `js/config.js` Dosyasını Güncelleyin
 

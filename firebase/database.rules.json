@@ -1,0 +1,38 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "$code.matches(/^[A-Z0-9]{4,8}$/)",
+        ".write": "$code.matches(/^[A-Z0-9]{4,8}$/)",
+        "host": {
+          ".validate": "newData.hasChildren(['at']) && newData.child('at').isNumber()",
+          "at": { ".validate": true },
+          "$other": { ".validate": false }
+        },
+        "guest": {
+          ".validate": "newData.hasChildren(['at', 'tok']) && newData.child('at').isNumber() && newData.child('tok').isString() && newData.child('tok').val().length <= 64",
+          "at": { ".validate": true },
+          "tok": { ".validate": true },
+          "$other": { ".validate": false }
+        },
+        "toHost": {
+          "$m": {
+            ".validate": "newData.hasChildren(['j']) && newData.child('j').isString() && newData.child('j').val().length <= 20000",
+            "j": { ".validate": true },
+            "$other": { ".validate": false }
+          }
+        },
+        "toGuest": {
+          "$m": {
+            ".validate": "newData.hasChildren(['j']) && newData.child('j').isString() && newData.child('j').val().length <= 20000",
+            "j": { ".validate": true },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

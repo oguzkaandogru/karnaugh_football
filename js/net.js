@@ -156,54 +156,89 @@ function mapErr(e) {
 }
 
 // ---------- Firebase Realtime Database ----------
-// Yapı: rooms/{code}/host (varlık), rooms/{code}/toHost/*, rooms/{code}/toGuest/*
+// Mesajlar Google sunucusu üzerinden gider: her ağda (mobil veri, şirket ağı) çalışır.
+// Yapı: rooms/{code}/host {at}, rooms/{code}/guest {at, tok},
+//       rooms/{code}/toHost/{id} {j}, rooms/{code}/toGuest/{id} {j}
+// Mesajlar JSON metni (j) olarak saklanır: Firebase dizilerdeki null'ları ve boş dizileri
+// siler, oyun durumu (board: [null, …], used: [[]…]) ancak böyle bozulmadan taşınır.
+// Kurallar: firebase/database.rules.json
 const FB_VER = "10.12.2";
 class FirebaseLink extends Emitter {
-  constructor(role, code) { super(); this.role = role; this.code = code; this.unsubs = []; }
+  constructor(role, code) { super(); this.role = role; this.code = code; this.unsubs = []; this.seen = new Set(); }
   async start() {
-    const app = await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`);
-    const db = await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-database.js`);
+    const [app, db] = await Promise.all([
+      import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`),
+      import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-database.js`),
+    ]).catch(() => { throw Object.assign(new Error("Bağlantı sunucusuna ulaşılamadı."), { code: "network" }); });
     this.db = db;
     const fa = app.getApps().length ? app.getApp() : app.initializeApp(NET.firebase);
     const d = db.getDatabase(fa);
     this.root = db.ref(d, `rooms/${this.code}`);
     const hostRef = db.child(this.root, "host");
-    if (this.role === "host") {
-      const snap = await db.get(hostRef);
-      if (snap.exists() && Date.now() - (snap.val().at || 0) < 6 * 36e5) throw Object.assign(new Error("Bu oda kodu kullanımda."), { code: "taken" });
-      await db.set(this.root, { host: { at: Date.now() } });
-      db.onDisconnect(this.root).remove();
-    } else {
-      const snap = await db.get(hostRef);
-      if (!snap.exists()) throw Object.assign(new Error("Oda bulunamadı."), { code: "notfound" });
-      const g = db.child(this.root, "guest");
-      const cur = await db.get(g);
-      const tok = (() => { try { const t = sessionStorage.getItem("kareas_tok") || crypto.randomUUID(); sessionStorage.setItem("kareas_tok", t); return t; } catch { return "x"; } })();
-      if (cur.exists() && cur.val().tok !== tok) throw Object.assign(new Error("Bu oda dolu."), { code: "full" });
-      await db.set(g, { at: Date.now(), tok });
-      this.guestRef = g;
-      db.onDisconnect(g).remove();
+    const guestRef = db.child(this.root, "guest");
+    const tok = (() => { try { const t = sessionStorage.getItem("kareas_tok") || crypto.randomUUID(); sessionStorage.setItem("kareas_tok", t); return t; } catch { return String(Math.random()).slice(2); } })();
+    const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("Bağlantı sunucusuna ulaşılamadı."), { code: "network" })), ms))]);
+    try {
+      if (this.role === "host") {
+        const snap = await timeout(db.get(hostRef), 15000);
+        if (snap.exists() && Date.now() - (snap.val().at || 0) < 6 * 36e5) throw Object.assign(new Error("Bu oda kodu kullanımda."), { code: "taken" });
+        await timeout(db.set(this.root, { host: { at: Date.now() } }), 15000);
+      } else {
+        const snap = await timeout(db.get(hostRef), 15000);
+        if (!snap.exists()) throw Object.assign(new Error("Oda bulunamadı. Kodu kontrol et; ev sahibinin sayfası açık olmalı."), { code: "notfound" });
+        const cur = await db.get(guestRef);
+        if (cur.exists() && cur.val().tok !== tok) throw Object.assign(new Error("Bu oda dolu."), { code: "full" });
+      }
+    } catch (e) {
+      if (e.code) throw e;
+      throw Object.assign(new Error("Bağlantı sunucusuna ulaşılamadı."), { code: "network" });
     }
+    // Varlık kaydı: bağlantı her (yeniden) kurulduğunda yazılır; kopunca sunucu siler.
+    const me = this.role === "host" ? hostRef : guestRef;
+    const mine = () => (this.role === "host" ? { at: Date.now() } : { at: Date.now(), tok });
+    let wasOnline = false;
+    this.unsubs.push(db.onValue(db.ref(d, ".info/connected"), s => {
+      if (this.closed) return;
+      if (s.val() === true) {
+        db.onDisconnect(me).remove();
+        db.set(me, mine()).catch(() => {});
+        if (wasOnline) this.emit("reconnected");
+        wasOnline = true;
+      }
+    }));
+    if (this.role === "guest") await db.set(guestRef, mine());
+
     const inbox = db.child(this.root, this.role === "host" ? "toHost" : "toGuest");
     this.out = db.child(this.root, this.role === "host" ? "toGuest" : "toHost");
-    this.unsubs.push(db.onChildAdded(inbox, s => { this.emit("message", s.val()); db.remove(s.ref); }));
-    if (this.role === "host") {
-      let had = false;
-      this.unsubs.push(db.onValue(db.child(this.root, "guest"), s => {
-        if (s.exists()) { had = true; this.emit("peer-join", this); } else if (had) this.emit("peer-left");
-      }));
-    } else {
-      this.unsubs.push(db.onValue(hostRef, s => { if (!s.exists()) this.emit("peer-left"); }));
-      setTimeout(() => this.emit("peer-join", this), 0);
-    }
+    this.unsubs.push(db.onChildAdded(inbox, s => {
+      if (this.seen.has(s.key)) return;
+      this.seen.add(s.key);
+      db.remove(s.ref).catch(() => {});
+      let m; try { m = JSON.parse(s.val()?.j); } catch { return; }
+      this.emit("message", m);
+    }));
+    const other = this.role === "host" ? guestRef : hostRef;
+    let had = false, gone = null;
+    this.unsubs.push(db.onValue(other, s => {
+      if (s.exists()) {
+        clearTimeout(gone); gone = null;
+        if (!had || this.away) { had = true; this.away = false; this.emit("peer-join", this); }
+      } else if (had && !gone) {
+        // Kısa kopmalar (sekme arka planda, ağ değişimi) için biraz bekle
+        gone = setTimeout(() => { gone = null; this.away = true; this.emit("peer-left"); }, 4000);
+      }
+    }));
+    this.unsubs.push(() => clearTimeout(gone));
     return this;
   }
-  send(obj) { this.db.push(this.out, JSON.parse(JSON.stringify(obj))); }
+  send(obj) { if (this.out && !this.closed) this.db.push(this.out, { j: JSON.stringify(obj) }).catch(() => {}); }
   close() {
-    this.unsubs.forEach(u => u());
-    if (!this.db) return;
-    if (this.role === "host") this.db.remove(this.root);
-    else if (this.guestRef) this.db.remove(this.guestRef);
+    this.closed = true;
+    this.unsubs.forEach(u => { try { u(); } catch { /* yoksay */ } });
+    if (!this.db || !this.root) return;
+    const db = this.db;
+    if (this.role === "host") db.remove(this.root).catch(() => {});
+    else db.remove(db.child(this.root, "guest")).catch(() => {});
   }
 }
 
