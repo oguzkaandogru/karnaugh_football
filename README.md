@@ -24,7 +24,7 @@
 - **Zorluk:** Kolay / Normal / Zor. Kolay ve Normal, her karede yeterince tanınmış (Wikipedia'da çok dilde sayfası olan) oyuncu bulunmasını şart koşar (`DIFFICULTY`, `js/engine.js`).
 - **Günün tahtası:** Herkese aynı tahta (İstanbul saatine göre tarih tohumu). Belirli bir gün için elle seçmek isterseniz `data/daily.json` içine `{"2026-12-24": "tahta kodu"}` yazın.
 - **Oyun sonu:** Bir kareye dokununca o karenin en bilinen doğru cevapları listelenir.
-- **Yerel ve online oyun:** Aynı ekranda iki kişi veya 5 karakterli davet kodu / `?oda=KOD` bağlantısıyla uzaktan oynanabilir (varsayılan WebRTC/PeerJS, isteğe bağlı Firebase Realtime Database — ayrıntılar için [docs/ONLINE.md](docs/ONLINE.md)).
+- **Yerel ve online oyun:** Aynı ekranda iki kişi veya 5 karakterli davet kodu / `?oda=KOD` bağlantısıyla uzaktan oynanabilir. Online oyunda takma ad seçilir; yeni tahta, rövanş ve beraberlik iki tarafın onayıyla olur (varsayılan WebRTC/PeerJS, isteğe bağlı Firebase Realtime Database — ayrıntılar için [docs/ONLINE.md](docs/ONLINE.md)).
 - **Tahta paylaşımı:** `?g=KOD` parametresiyle aynı kriter seti paylaşılabilir veya ana ekrandan açılabilir (kod biçimi: `tip:d1+d2.tip:d1+d2.tip:d1+d2`, ör. `club:Q8682+Q7156.trophy:ucl+wc.nat:Q142+Q155`).
 - **İpucu vermeyen arama:** Otomatik tamamlama yalnızca doğru cevaplarda değil tüm oyuncu veritabanında arama yapar, Türkçe ve aksanlı karakterleri sadeleştirir ve popülerliğe göre sıralar.
 - **Statik çevrimdışı veri:** 1992–93 sezonundan günümüze veriler çevrimdışı üretilip `data/players.json` dosyasına yazılır; ziyaretçi tarayıcısı Wikidata'ya istek atmaz (ayrıntılar için [docs/DATA.md](docs/DATA.md)).

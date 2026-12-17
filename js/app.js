@@ -11,7 +11,7 @@ import { openRoom, newRoomCode, cleanCode } from "./net.js";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DEV = new URLSearchParams(location.search).has("dev");
-const PROTO = 2;
+const PROTO = 3;
 
 let ds = null;          // Dataset
 let G = null;           // { mode:"local"|"host"|"guest", inst, state, names:[a,b], me:0|1|null, link }
@@ -48,7 +48,7 @@ async function boot() {
   restorePrefs();
   $("dailyDate").textContent = new Date(today()).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
   const q = new URLSearchParams(location.search);
-  if (q.get("oda")) { $("joinCode").value = cleanCode(q.get("oda")); show("vHome"); return joinRoom(); }
+  if (q.get("oda")) { $("joinCode").value = cleanCode(q.get("oda")); show("vHome"); return askNick("join"); }
   if (q.get("g")) { show("vHome"); return openCode(q.get("g")); }
   show("vHome");
 }
@@ -73,13 +73,40 @@ function savePrefs() {
   } catch { /* yoksay */ }
 }
 const optsFromForm = () => ({ steal: $("optSteal").checked, unique: $("optUnique").checked, timer: +$("optTimer").value });
-const myName = () => $("nameMe").value.trim().slice(0, 16) || "Oyuncu 1";
+// Takma ad: boşluklar sadeleşir, kontrol karakterleri atılır, en çok 16 karakter
+const cleanNick = s => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, 16);
+const myName = () => cleanNick($("nameMe").value) || "Oyuncu 1";
 
 function bindStatic() {
   $("btnLocal").onclick = () => { savePrefs(); startLocal(); };
   $("btnDaily").onclick = () => { savePrefs(); startDaily(); };
-  $("btnHost").onclick = () => { savePrefs(); hostRoom(); };
-  $("joinForm").onsubmit = e => { e.preventDefault(); savePrefs(); joinRoom(); };
+  $("btnHost").onclick = () => { savePrefs(); askNick("host"); };
+  $("joinForm").onsubmit = e => {
+    e.preventDefault(); savePrefs();
+    if (cleanCode($("joinCode").value).length < 4) return homeErr("Davet kodunu gir.");
+    askNick("join");
+  };
+  $("nickForm").onsubmit = e => {
+    e.preventDefault();
+    const n = cleanNick($("nickIn").value);
+    if (!n) { $("nickErr").hidden = false; $("nickIn").focus(); return; }
+    $("nameMe").value = n; savePrefs();
+    const kind = $("dlgNick").dataset.kind;
+    $("dlgNick").close();
+    if (kind === "host") hostRoom(); else joinRoom();
+  };
+  $("nickIn").addEventListener("input", () => { $("nickErr").hidden = true; });
+  $("nickPicks").onclick = e => { const b = e.target.closest("button"); if (b) { $("nickIn").value = b.textContent; $("nickErr").hidden = true; } };
+  $("btnDraw").onclick = drawClick;
+  $("btnOfferCancel").onclick = withdrawOffer;
+  $("btnOfferYes").onclick = () => { $("dlgOffer").dataset.handled = "1"; $("dlgOffer").close(); answerOffer(true); };
+  $("btnOfferNo").onclick = () => { $("dlgOffer").dataset.handled = "1"; $("dlgOffer").close(); answerOffer(false); };
+  // Pencere başka yoldan kapanırsa (Esc, dışına tıklama) teklif reddedilmiş sayılır
+  $("dlgOffer").addEventListener("close", () => {
+    const d = $("dlgOffer");
+    if (d.dataset.handled !== "1" && G?.offer && String(G.offer.id) === d.dataset.id && G.offer.s !== G.me) answerOffer(false);
+    d.dataset.handled = "1";
+  });
   $("btnCode").onclick = () => openCode($("codeIn").value);
   $("btnLobbyCancel").onclick = leave;
   $("btnCopyInvite").onclick = () => copy(inviteUrl(), "Davet linki kopyalandı.");
@@ -113,6 +140,22 @@ async function copy(text, okMsg) {
   catch { prompt("Kopyala:", text); }
 }
 const inviteUrl = () => `${location.origin}${location.pathname}?oda=${G?.code || ""}`;
+
+// ---------- Takma ad ----------
+const NICK_IDEAS = ["Libero", "Golcü", "Kaptan", "Onbir", "Ofsayt", "Pivot", "Kanat", "Stoper", "Frikik", "Röveşata", "Kaleci", "Forvet"];
+function askNick(kind) {
+  const d = $("dlgNick");
+  d.dataset.kind = kind;
+  $("nickIn").value = cleanNick($("nameMe").value);
+  $("nickIn").placeholder = "ör. " + NICK_IDEAS[0];
+  $("nickErr").hidden = true;
+  const ideas = [...NICK_IDEAS].sort(() => Math.random() - .5).slice(0, 4);
+  $("nickPicks").innerHTML = ideas.map(n => `<button type="button" class="secondary">${esc(n)}</button>`).join("");
+  $("btnNickOk").textContent = kind === "host" ? "Odayı kur" : "Odaya katıl";
+  $("nickSub").textContent = kind === "host" ? "Rakibin seni bu adla görecek." : `${cleanCode($("joinCode").value)} odasına bu adla katılacaksın.`;
+  if (!d.open) d.showModal();
+  setTimeout(() => { $("nickIn").focus(); $("nickIn").select(); }, 30);
+}
 
 // ---------- Oyun kurulumları ----------
 function freshInst(seed) {
@@ -160,9 +203,15 @@ function openCode(code) {
   } catch (e) { homeErr("Tahta kodu okunamadı: " + e.message); }
 }
 
+// Online'da yeni tahta ve rövanş iki tarafın onayıyla olur; aynı ekranda hemen.
 function newBoard() {
-  if (G.mode === "guest") return toast("Yeni tahtayı ev sahibi açabilir.");
+  if (G.mode !== "local") return propose("new");
   if (G.state.winner === null && G.state.moves > 0 && !confirm("Bu tahta bitmeden yenisine geçilsin mi?")) return;
+  startNew();
+}
+function startNew() {
+  G.offer = null;
+  if (G.state.winner !== null) return rematchNow();
   const inst = freshInst();
   const s = E.newState(E.serialize(inst), G.state.opts);
   s.score = [...G.state.score]; s.turnAt = Date.now();
@@ -181,7 +230,11 @@ function resetBoardView() {
 }
 
 function rematch() {
-  if (G.mode === "guest") { G.link.send({ k: "rematch" }); $("resWait").hidden = false; return; }
+  if (G.mode !== "local") return propose("new");
+  rematchNow();
+}
+function rematchNow() {
+  G.offer = null;
   const inst = freshInst();
   G.inst = inst;
   G.state = E.rematch(G.state, E.serialize(inst));
@@ -208,7 +261,7 @@ async function hostRoom() {
     catch (e) { if (e.code !== "taken") return homeErr(e.message); }
   }
   if (!link) return homeErr("Oda açılamadı, tekrar deneyin.");
-  G = { mode: "host", code, link, inst, me: 0, names: [myName(), "Rakip"], state: E.newState(E.serialize(inst), opts), started: false };
+  G = { mode: "host", code, link, inst, me: 0, names: [myName(), "Rakip"], state: E.newState(E.serialize(inst), opts), started: false, offer: null, cool: {} };
   $("lobbyCode").textContent = code;
   $("lobbyStatus").textContent = "Rakip bekleniyor…";
   history.replaceState(null, "", location.pathname);
@@ -220,7 +273,7 @@ function onHostMsg(m) {
   if (m.k === "hello") {
     if (m.proto !== PROTO) { G.link.send({ k: "bye", why: "Sürüm uyuşmuyor, sayfayı yenileyin." }); return; }
     if (m.data !== ds.built) toast("Rakibin veri sürümü farklı; sayfayı yenilemesi iyi olur.");
-    G.names[1] = String(m.name || "Rakip").slice(0, 16) || "Rakip";
+    G.names[1] = cleanNick(m.name) || "Rakip";
     if (!G.started) { G.started = true; G.state.turnAt = Date.now(); enterGame(); }
     else render();
     broadcast();
@@ -229,8 +282,12 @@ function onHostMsg(m) {
     const r = E.apply(ds, G.inst, G.state, a, Date.now());
     if (r.error) { G.link.send({ k: "err", msg: r.error }); return; }
     commit(r.state);
-  } else if (m.k === "rematch") {
-    if (G.state.winner !== null) rematch();
+  } else if (m.k === "offer") {
+    if (G.started) hostOffer(String(m.o), 1);
+  } else if (m.k === "answer") {
+    hostAnswer(m.yes === true, 1, m.id);
+  } else if (m.k === "withdraw") {
+    if (G.offer?.s === 1 && G.offer.id === m.id) { G.offer = null; broadcast(); renderOffer(); }
   } else if (m.k === "emo") {
     react(1, m.e);
   }
@@ -243,7 +300,7 @@ async function joinRoom() {
   if (code.length < 4) return homeErr("Davet kodunu gir.");
   stopNet();
   // G, bağlantıdan önce kurulur: el sıkışmada gelen ilk durum mesajı kaybolmaz
-  const me = { mode: "guest", code, link: null, inst: null, me: 1, names: ["Rakip", myName()], state: null };
+  const me = { mode: "guest", code, link: null, inst: null, me: 1, names: ["Rakip", myName()], state: null, offer: null };
   G = me;
   const on = {
     message: m => { if (G === me) onGuestMsg(m); },
@@ -283,11 +340,13 @@ function onGuestMsg(m) {
     catch (e) { toast("Tahta açılamadı: " + e.message, "err"); return; }
     const prev = G.state;
     G.state = m.state;
-    G.names = [String(m.names[0] ?? "Rakip").slice(0, 16), String(m.names[1] ?? "Sen").slice(0, 16)];
+    G.names = [cleanNick(m.names[0]) || "Rakip", cleanNick(m.names[1]) || "Sen"];
+    G.offer = validOffer(m.offer) ? m.offer : null;
     if (first) enterGame();
     else if (codeChanged) { resetBoardView(); render(null); }
     else render(prev);
   } else if (m.k === "err") toast(m.msg, "err");
+  else if (m.k === "declined") toast(declinedMsg(m.o));
   else if (m.k === "full") { homeErr("Bu oda dolu."); leave(true); }
   else if (m.k === "bye") { homeErr(m.why || "Oda kapandı."); leave(true); }
   else if (m.k === "emo") react(0, m.e);
@@ -295,7 +354,92 @@ function onGuestMsg(m) {
 
 function broadcast() {
   if (G?.mode !== "host") return;
-  G.link.send({ k: "state", state: G.state, names: G.names, now: Date.now() });
+  G.link.send({ k: "state", state: G.state, names: G.names, offer: G.offer || null, now: Date.now() });
+}
+
+// ---------- Teklifler (online): yeni tahta / rövanş ve beraberlik ----------
+// Ev sahibi tek yetkili: teklifi o tutar ve durumla birlikte yayınlar.
+// G.offer = { k: "new"|"draw", s: teklif eden taraf, id }
+let offerSeq = 0;
+const validOffer = o => o && typeof o === "object" && (o.k === "new" || o.k === "draw") && (o.s === 0 || o.s === 1) && Number.isInteger(o.id);
+const declinedMsg = k => k === "draw" ? "Rakip beraberlik teklifini reddetti." : "Rakip yeni tahta teklifini reddetti.";
+
+function propose(k) {
+  if (!G || G.mode === "local") return;
+  if (k === "draw" && G.state.winner !== null) return;
+  if (G.offer) return toast(G.offer.s === G.me ? "Teklifin yanıt bekliyor." : "Önce rakibin teklifini yanıtla.");
+  if (G.mode === "guest") { G.link.send({ k: "offer", o: k }); return; }
+  hostOffer(k, 0);
+}
+function hostOffer(k, s) {
+  if ((k !== "new" && k !== "draw") || G.offer) return;
+  if (k === "draw" && G.state.winner !== null) return;
+  const until = G.cool[s + k] || 0;
+  if (Date.now() < until) {
+    const msg = `Yeni teklif için ${Math.ceil((until - Date.now()) / 1000)} sn bekle.`;
+    if (s === 1) G.link.send({ k: "err", msg }); else toast(msg);
+    return;
+  }
+  G.offer = { k, s, id: ++offerSeq };
+  broadcast(); renderOffer();
+}
+function answerOffer(yes) {
+  if (!G?.offer || G.offer.s === G.me) return;
+  if (G.mode === "guest") { G.link.send({ k: "answer", id: G.offer.id, yes }); return; }
+  hostAnswer(yes, 0, G.offer.id);
+}
+function hostAnswer(yes, side, id) {
+  const o = G.offer;
+  if (!o || o.s === side || o.id !== id) return;
+  G.offer = null;
+  if (!yes) {
+    G.cool[o.s + o.k] = Date.now() + 10000; // reddedilen teklif 10 sn tekrarlanamaz
+    if (o.s === 1) G.link.send({ k: "declined", o: o.k }); else toast(declinedMsg(o.k));
+    broadcast(); renderOffer();
+    return;
+  }
+  if (o.k === "draw") {
+    const r = E.agreeDraw(G.state, Date.now());
+    if (r.error) { broadcast(); renderOffer(); return; }
+    commit(r.state);
+  } else startNew();
+}
+function withdrawOffer() {
+  if (!G?.offer || G.offer.s !== G.me) return;
+  if (G.mode === "guest") { G.link.send({ k: "withdraw", id: G.offer.id }); return; }
+  G.offer = null; broadcast(); renderOffer();
+}
+function drawClick() {
+  if (!G || G.state.winner !== null) return;
+  if (G.mode !== "local") return propose("draw");
+  if (!confirm(`${G.names[0]} ve ${G.names[1]} beraberlikte anlaşıyor mu?`)) return;
+  const r = E.agreeDraw(G.state, Date.now());
+  if (!r.error) commit(r.state);
+}
+function renderOffer() {
+  const o = G?.mode && G.mode !== "local" ? G.offer : null;
+  const ended = G?.state?.winner != null;
+  const mine = !!o && o.s === G.me;
+  $("offerBar").hidden = !mine;
+  if (mine) $("offerText").textContent = o.k === "draw" ? "Beraberlik teklifin rakibe iletildi, yanıt bekleniyor…" : (ended ? "Rövanş teklifin rakibe iletildi, yanıt bekleniyor…" : "Yeni tahta teklifin rakibe iletildi, yanıt bekleniyor…");
+  $("resWait").hidden = !(mine && o.k === "new");
+  const d = $("dlgOffer");
+  if (o && !mine) {
+    if (!d.open || d.dataset.id !== String(o.id)) {
+      const who = G.names[o.s];
+      $("offerBadge").textContent = o.k === "draw" ? "=" : "↻";
+      $("offerTitle").textContent = o.k === "draw" ? `${who} beraberlik teklif ediyor` : ended ? `${who} rövanş istiyor` : `${who} yeni bir tahta istiyor`;
+      $("offerSub").textContent = o.k === "draw" ? "Kabul edersen oyun berabere biter. Skor değişmez."
+        : ended ? "Kabul edersen yeni bir tahtada rövanş başlar. Skor korunur."
+        : "Kabul edersen bu tahta bırakılır ve yeni bir tahtaya geçilir. Skor korunur.";
+      d.dataset.id = String(o.id); d.dataset.handled = "0";
+      if (!d.open) d.showModal();
+    }
+  } else if (d.open) { d.dataset.handled = "1"; d.close(); }
+  const busy = !!o;
+  $("btnDraw").disabled = !G || ended || busy || (G.mode === "local" && G.state.moves === 0);
+  $("btnNew").disabled = busy;
+  $("btnRematch").disabled = busy;
 }
 function setNet(msg, kind) { const n = $("netState"); n.textContent = msg; n.className = "netState " + (kind || ""); }
 function stopNet() { if (G?.link) { try { G.link.close(); } catch { /* yoksay */ } } }
@@ -303,6 +447,8 @@ function leave(silent) {
   stopNet(); clearInterval(tickTimer); clearTimeout(resultTimer); clearTimeout(joinWatch);
   closeAsk(); setNet("", "");
   G = null; sel = null;
+  if ($("dlgOffer").open) { $("dlgOffer").dataset.handled = "1"; $("dlgOffer").close(); }
+  $("offerBar").hidden = true;
   history.replaceState(null, "", location.pathname);
   if ($("dlgResult").open) $("dlgResult").close();
   show("vHome");
@@ -329,6 +475,7 @@ function act(a) {
 function commit(state) {
   const prev = G.state;
   G.state = state;
+  if (state.winner !== null && G.offer?.k === "draw") G.offer = null;
   closeAsk();
   render(prev);
   broadcast();
@@ -337,7 +484,7 @@ function commit(state) {
 // ---------- Çizim ----------
 function enterGame() {
   show("vGame");
-  $("btnNew").hidden = G.mode === "guest";
+  $("btnNew").hidden = false;
   $("devPanel").hidden = !DEV;
   $("feed").innerHTML = "";
   buildBoard();
@@ -415,6 +562,7 @@ function render(prev) {
     }
     el.disabled = false;
     el.classList.toggle("done", s.winner !== null);
+    if (s.group?.includes(i)) el.style.setProperty("--d", (s.group.indexOf(i) * 0.15) + "s"); else el.style.removeProperty("--d");
     const crit = E.describeCell(ds, G.inst, i).join(", ");
     const owner = v ? `${G.names[v.s]}: ${ds.byId.get(v.p)?.n || ""}` : "boş";
     el.setAttribute("aria-label", `${cellName(i)} · ${crit} · ${owner}`);
@@ -424,9 +572,10 @@ function render(prev) {
   // Olay akışı
   if (s.last && (!prev || prev.moves !== s.moves)) feed(s.last);
   // Sonuç
-  if (s.winner !== null && prev && prev.winner === null) { clearTimeout(resultTimer); resultTimer = setTimeout(() => { if (G?.state?.winner !== null) showResult(); }, 650); }
+  if (s.winner !== null && prev && prev.winner === null) { clearTimeout(resultTimer); resultTimer = setTimeout(() => { if (G?.state?.winner !== null) showResult(); }, s.winner === "draw" ? 650 : 2600); }
   if (s.winner === null && $("dlgResult").open) $("dlgResult").close();
   $("btnPass").disabled = !myTurn();
+  renderOffer();
   tick();
 }
 
@@ -446,6 +595,7 @@ function feed(ev) {
   else if (ev.kind === "steal") t = `<b class="c${ev.s}">${esc(nm)}</b> ${cellTag(ev.cell)} karesini <b>${esc(p)}</b> ile çaldı!`;
   else if (ev.kind === "miss") t = `<b class="c${ev.s}">${esc(nm)}</b>: ${esc(p)} ${REASON[ev.reason] || "geçersiz"}. Sıra geçti.`;
   else if (ev.kind === "pass") t = `<b class="c${ev.s}">${esc(nm)}</b> pas geçti.`;
+  else if (ev.kind === "draw") t = `Taraflar beraberlikte anlaştı.`;
   else if (ev.kind === "timeout") t = `<b class="c${ev.s}">${esc(nm)}</b> süresini doldurdu.`;
   if (!t) return;
   const li = document.createElement("li");
@@ -466,7 +616,7 @@ function showResult() {
   if (s.winner === "draw") {
     $("resBadge").className = "resultBadge draw"; $("resBadge").textContent = "=";
     $("resTitle").textContent = "Berabere";
-    $("resSub").textContent = "Kareler doldu ve kullanılabilecek yeni isim kalmadı.";
+    $("resSub").textContent = s.drawBy === "agreed" ? "İki taraf beraberlikte anlaştı." : "Kareler doldu ve kullanılabilecek yeni isim kalmadı.";
   } else {
     const g = s.group, isRow = g[0] + 1 === g[1] && g[1] + 1 === g[2];
     $("resBadge").className = "resultBadge w" + s.winner; $("resBadge").textContent = "4";
@@ -474,7 +624,7 @@ function showResult() {
     $("resTitle").textContent = G.mode === "local" ? `${G.names[s.winner]} kareyi kurdu!` : me ? "Kareyi kurdun, kazandın!" : `${G.names[s.winner]} kazandı`;
     $("resSub").textContent = isRow ? "Tam satır: dört kare yan yana." : (g.includes(0) && g.includes(3) ? "Kenarlardan dolanan 2×2 blok: 1. ve 4. sütun komşudur." : "2×2 blok tamamlandı.");
   }
-  $("btnRematch").textContent = G.mode === "guest" ? "Rövanş iste" : "Rövanş";
+  $("btnRematch").textContent = G.mode === "local" ? "Rövanş" : "Rövanş teklif et";
   if (!d.open) d.showModal();
 }
 

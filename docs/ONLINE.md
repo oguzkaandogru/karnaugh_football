@@ -20,11 +20,13 @@ Oyun motoru ve arayüz (`js/app.js`), hangi sağlayıcının seçildiğini bilme
 
 Online oyunda oyun kuralları (`js/engine.js` içindeki `apply` reducer'ı) **yalnızca ev sahibinin tarayıcısında** çalışır:
 
-1. **El sıkışma (`hello`):** Misafir bağlandığında protokol sürümünü (`PROTO = 2`), adını ve yerel veritabanının üretim tarihini (`ds.built`) gönderir. Protokol uyuşmuyorsa ev sahibi `{ k: "bye" }` ile bağlantıyı kapatır; veri tarihleri farklıysa uyarı gösterir.
+1. **El sıkışma (`hello`):** Misafir bağlandığında protokol sürümünü (`PROTO = 3`), takma adını ve yerel veritabanının üretim tarihini (`ds.built`) gönderir. Protokol uyuşmuyorsa ev sahibi `{ k: "bye" }` ile bağlantıyı kapatır; veri tarihleri farklıysa uyarı gösterir.
 2. **Eylem gönderimi (`act`):** Misafir bir kareye tahmin yaptığında veya pas geçtiğinde durumu kendi tarafında değiştirmez; yalnızca `{ k: "act", a: { t: "guess" | "pass", ... } }` mesajını ev sahibine iletir.
-3. **Doğrulama ve yayın (`state`):** Ev sahibi eylemi `E.apply` ile doğrular, yeni durumu hesaplar ve `{ k: "state", state, names, now }` paketiyle misafire yayınlar. Geçersiz bir hamle gelirse `{ k: "err", msg }` döner.
+3. **Doğrulama ve yayın (`state`):** Ev sahibi eylemi `E.apply` ile doğrular, yeni durumu hesaplar ve `{ k: "state", state, names, offer, now }` paketiyle misafire yayınlar. Geçersiz bir hamle gelirse `{ k: "err", msg }` döner.
 4. **Saat senkronizasyonu:** Süreli oyunlarda misafir, ev sahibinin gönderdiği `now` damgasıyla kendi saati arasındaki farkı (`clockSkew`) hesaplayarak geri sayım çubuğunu doğru çizer; süre aşımı (`timeout`) kararını yine yalnızca ev sahibi verir.
-5. **Rövanş ve oda kapasitesi:** Misafir `{ k: "rematch" }` ile rövanş isteyebilir; yeni tahtayı ev sahibi üretip yayınlar. PeerJS modunda dolu bir odaya üçüncü bir bağlantı gelirse ev sahibi `{ k: "full" }` yanıtı dönüp bağlantıyı kapatır.
+5. **Takma ad:** Oda kurarken ve odaya katılırken (davet linkiyle gelince de) bir takma ad penceresi açılır. Ad en çok 16 karakterdir; boşluklar sadeleşir, kontrol karakterleri atılır.
+6. **Teklifler (yeni tahta, rövanş, beraberlik):** Hiçbir taraf tek başına yeni tahta açamaz ya da oyunu bitiremez. Teklif eden `{ k: "offer", o: "new" | "draw" }` gönderir (ev sahibi kendi teklifini doğrudan kaydeder). Ev sahibi bekleyen teklifi `offer: { k, s, id }` olarak durumla birlikte yayınlar; karşı taraf `{ k: "answer", id, yes }` ile yanıtlar, teklif eden `{ k: "withdraw", id }` ile geri alabilir. Kabul edilen `new`, oyun sürüyorsa yeni tahtaya, bittiyse rövanşa geçer; kabul edilen `draw`, `E.agreeDraw` ile oyunu berabere bitirir (`drawBy: "agreed"`, skor değişmez). Teklif penceresi Esc veya dışına tıklamayla kapanırsa ret sayılır. Reddedilen bir teklif 10 saniye tekrarlanamaz; reddedilen taraf `{ k: "declined", o }` bildirimi alır.
+7. **Oda kapasitesi:** PeerJS modunda dolu bir odaya üçüncü bir bağlantı gelirse ev sahibi `{ k: "full" }` yanıtı dönüp bağlantıyı kapatır.
 
 ---
 

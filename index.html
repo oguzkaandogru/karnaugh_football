@@ -123,10 +123,13 @@
 
     <div class="actions">
       <button class="secondary" id="btnPass">Pas geç</button>
+      <button class="secondary" id="btnDraw">Beraberlik teklif et</button>
       <button class="secondary" id="btnNew">Yeni tahta</button>
       <button class="secondary" id="btnShareBoard">Tahtayı paylaş</button>
       <button class="ghost" id="btnLeave">Ana ekran</button>
     </div>
+
+    <div id="offerBar" class="offerBar" hidden role="status"><span id="offerText"></span><button class="ghost" id="btnOfferCancel">Geri al</button></div>
 
     <ul id="feed" class="feed" aria-live="polite"></ul>
 
@@ -147,6 +150,32 @@
     <button class="secondary" id="btnResultClose">Tahtaya bak</button>
   </div>
   <p class="muted small" id="resWait" hidden>Rakibin rövanşı onaylaması bekleniyor…</p>
+</dialog>
+
+<!-- Online: takma ad -->
+<dialog id="dlgNick" class="dlg">
+  <form id="nickForm">
+    <h2>Takma adın</h2>
+    <p class="muted" id="nickSub"></p>
+    <input id="nickIn" class="nickIn" maxlength="16" autocomplete="nickname" spellcheck="false" aria-label="Takma ad">
+    <div class="nickPicks" id="nickPicks"></div>
+    <p class="error small" id="nickErr" hidden>Bir takma ad yaz.</p>
+    <div class="row center">
+      <button class="primary" type="submit" id="btnNickOk">Devam</button>
+      <button class="secondary" type="button" data-close>Vazgeç</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Online: rakibin teklifi -->
+<dialog id="dlgOffer" class="dlg">
+  <div class="resultBadge offerBadge" id="offerBadge"></div>
+  <h2 id="offerTitle"></h2>
+  <p class="muted" id="offerSub"></p>
+  <div class="row center">
+    <button class="primary" id="btnOfferYes">Kabul et</button>
+    <button class="secondary" id="btnOfferNo">Reddet</button>
+  </div>
 </dialog>
 
 <!-- Oyun sonu: karenin cevapları -->

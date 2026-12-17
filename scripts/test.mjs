@@ -67,6 +67,15 @@ test("yanlış tahmin sırayı geçirir, tahta değişmez", () => {
   s = play(s, { t: "guess", s: 0, cell: 0, p: valid(1)[0] });
   assert.equal(s.board[0], null); assert.equal(s.turn, 1); assert.equal(s.last.reason, "nofit");
 });
+test("anlaşmalı beraberlik oyunu bitirir, skoru değiştirmez", () => {
+  let s = E.newState(E.serialize(inst));
+  s = play(s, { t: "guess", s: 0, cell: 0, p: valid(0)[0] });
+  const r = E.agreeDraw(s, 2);
+  assert.ok(!r.error); assert.equal(r.state.winner, "draw"); assert.equal(r.state.drawBy, "agreed");
+  assert.deepEqual(r.state.score, [0, 0]); assert.equal(r.state.last.kind, "draw");
+  assert.ok(E.apply(ds, inst, r.state, { t: "pass", s: r.state.turn }).error, "bitmiş oyunda hamle olmamalı");
+  assert.ok(E.agreeDraw(r.state).error, "bitmiş oyun tekrar berabere bitmez");
+});
 test("sırası olmayan oynayamaz", () => {
   const s = E.newState(E.serialize(inst));
   assert.ok(E.apply(ds, inst, s, { t: "pass", s: 1 }).error);
