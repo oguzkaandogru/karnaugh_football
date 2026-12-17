@@ -151,6 +151,29 @@ if (fs.existsSync(real)) {
     }
     assert.ok(ok >= 95, `yalnızca ${ok}/100`);
   });
+  for (const level of ["kolay", "normal", "zor"]) {
+    test(`${level}: 60 tahta, havuz ve kare başına cevap eşikleri tutuyor`, () => {
+      const D = E.DIFFICULTY[level], P = R.levelPools(level);
+      for (let k = 1; k <= 60; k++) {
+        const g = E.generate(R, k * 104729, { level });
+        assert.ok(g, `${level} tahta üretilemedi (tohum ${k})`);
+        for (const ax of g) if (P[ax.type]) for (const v of ax.vals) assert.ok(P[ax.type].includes(v), `${level}: havuz dışı ${ax.type} ${v}`);
+        for (let i = 0; i < 8; i++) {
+          assert.ok(E.cellCount(R, g, i) >= D.min, E.serialize(g));
+          if (D.need) assert.ok(E.cellCount(R, g, i, D.famous) >= D.need, E.serialize(g));
+        }
+      }
+    });
+  }
+  test("kolay havuzunda yalnızca büyük kulüpler var (Espanyol, Betis yok)", () => {
+    const P = R.levelPools("kolay").club;
+    assert.ok(P.includes("Q8682") && P.includes("Q495299"));
+    assert.ok(!P.includes("Q8780") && !P.includes("Q8723"));
+  });
+  test("eşikler kolaydan zora daralıyor", () => {
+    assert.ok(E.DIFFICULTY.kolay.min > E.DIFFICULTY.normal.min && E.DIFFICULTY.normal.min > E.DIFFICULTY.zor.min);
+    assert.ok(R.levelPools("kolay").club.length < R.levelPools("normal").club.length && R.levelPools("normal").club.length < R.levelPools("zor").club.length);
+  });
   const sanity = [
     ["Q11571", "Cristiano Ronaldo", p => p.t.includes("ucl") && p.l.includes("en") && p.l.includes("es") && p.l.includes("it")],
     ["Q1835", "Zinedine Zidane", p => p.t.includes("wc") && p.t.includes("ucl") && p.t.includes("euro")],

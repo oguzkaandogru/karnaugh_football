@@ -58,6 +58,28 @@ export const TROPHIES = {
   c_tr:  { long: "Süper Lig şampiyonu oldu",          short: "Süper Lig şamp." },
 };
 
+// Zorluk seviyelerinin kriter havuzları (eşikler engine.js DIFFICULTY'de).
+// Kolay: yalnızca en başarılı, en bilinen kulüpler; büyük kupalar; futbolun büyük ülkeleri.
+// Normal: FEATURED_CLUBS (aşağıda), Konferans Ligi dışındaki kupalar, en kalabalık 40 ülke.
+// Zor: 1993'ten beri en az 12 üst lig sezonu olan tüm kulüpler, tüm kupalar ve ülkeler.
+export const LEVEL_POOLS = {
+  kolay: {
+    clubs: [
+      "Q18656", "Q50602", "Q1130849", "Q9617", "Q9616", "Q18741",   // Man Utd, Man City, Liverpool, Arsenal, Chelsea, Tottenham
+      "Q8682", "Q7156", "Q8701",                                     // Real Madrid, Barcelona, Atlético Madrid
+      "Q1422", "Q1543", "Q631", "Q2739", "Q2641",                   // Juventus, Milan, Inter, Roma, Napoli
+      "Q15789", "Q41420",                                            // Bayern Münih, Borussia Dortmund
+      "Q483020", "Q132885",                                          // PSG, Marsilya
+      "Q495299", "Q6601875", "Q172567",                              // Galatasaray, Fenerbahçe, Beşiktaş
+    ],
+    trophies: ["ucl", "uel", "wc", "euro", "copa", "c_en", "c_es", "c_it", "c_de", "c_tr"],
+    // İspanya, İtalya, Fransa, Almanya, İngiltere, Türkiye, Brezilya, Arjantin, Hollanda, Portekiz, Belçika, Hırvatistan, Uruguay
+    nats: ["Q29", "Q38", "Q142", "Q183", "Q21", "Q43", "Q155", "Q414", "Q55", "Q45", "Q31", "Q224", "Q77"],
+  },
+  normal: { clubs: "featured", trophies: "all-but-uecl", natTop: 40 },
+  zor: { clubs: "wide", trophies: "all", natTop: Infinity },
+};
+
 export const POSITIONS = {
   gk: { long: "Kaleci",    short: "Kaleci" },
   df: { long: "Defans oyuncusu", short: "Defans" },
@@ -92,7 +114,14 @@ export const FEATURED_CLUBS = {
   Q857938: "Başakşehir", Q203573: "Bursaspor", Q608122: "Kayserispor", Q43710: "Antalyaspor", Q372599: "Sivasspor",
   Q513840: "Konyaspor", Q641373: "Gençlerbirliği",
 };
-export const CLUB_SHORT = FEATURED_CLUBS;
+// Yalnızca zor seviyede çıkan kulüplerden adı uzun ya da resmî olanların kısa adları
+const EXTRA_CLUB_SHORT = {
+  Q15786: "Nürnberg", Q22707: "Hoffenheim", Q19512: "Sochaux", Q501693: "Troyes", Q8466: "Kaiserslautern",
+  Q105254: "Mainz", Q18739: "Sunderland", Q18744: "West Bromwich", Q459148: "Guingamp", Q8823: "Levante",
+  Q2037: "Chievo", Q845137: "Angers", Q193377: "Caen", Q19500: "Wolverhampton", Q13391: "Lecce",
+  Q492826: "Ankaragücü", Q328658: "Le Havre",
+};
+export const CLUB_SHORT = { ...FEATURED_CLUBS, ...EXTRA_CLUB_SHORT };
 
 // Ülke adları: Wikidata Türkçe etiketi uzunsa kısa hâli
 export const NAT_SHORT = {
