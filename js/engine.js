@@ -392,6 +392,15 @@ export function apply(ds, inst, state, a, now = Date.now()) {
   return { state: st };
 }
 
+// Anlaşmalı beraberlik: iki taraf da kabul ettiğinde oyun berabere biter, skor değişmez.
+export function agreeDraw(state, now = Date.now()) {
+  if (state.winner !== null) return { state, error: "Oyun bitti." };
+  const st = clone(state);
+  st.winner = "draw"; st.drawBy = "agreed"; st.turnAt = now; st.moves++;
+  st.last = { kind: "draw", s: st.turn };
+  return { state: st };
+}
+
 // Bir tarafın 4'ten 3'ünü tuttuğu ve 4. karenin alınabilir olduğu gruplar ("kare tehdidi")
 export function threats(state, side) {
   const out = [];
