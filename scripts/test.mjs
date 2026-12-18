@@ -170,6 +170,12 @@ if (fs.existsSync(real)) {
     assert.ok(P.includes("Q8682") && P.includes("Q495299"));
     assert.ok(!P.includes("Q8780") && !P.includes("Q8723"));
   });
+  test("üretilen tahtalarda mevki ekseni yok", () => {
+    for (const lvl of ["kolay", "normal", "zor"]) for (let s = 1; s <= 40; s++) {
+      const inst = E.generate(R, s * 104729, { level: lvl });
+      assert.ok(inst && !inst.some(a => a.type === "pos"), lvl + " " + s + ": mevki ekseni çıktı");
+    }
+  });
   test("eşikler kolaydan zora daralıyor", () => {
     assert.ok(E.DIFFICULTY.kolay.min > E.DIFFICULTY.normal.min && E.DIFFICULTY.normal.min > E.DIFFICULTY.zor.min);
     assert.ok(R.levelPools("kolay").club.length < R.levelPools("normal").club.length && R.levelPools("normal").club.length < R.levelPools("zor").club.length);
