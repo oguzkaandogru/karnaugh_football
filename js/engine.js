@@ -140,14 +140,13 @@ export const AXIS = {
 };
 
 // Şablonlar: [A(satır), B, C] tipleri; sıralama üretimde karılır.
-// İki milliyet ya da iki mevki ekseni aynı oyunda olmaz (ikisi birden sağlanamaz).
+// İki milliyet ekseni aynı oyunda olmaz (ikisi birden sağlanamaz).
+// Mevki ekseni ("pos") tahta üretiminde kullanılmıyor; eski tahta kodları açılabilsin diye tanımı duruyor.
 export const TEMPLATES = [
   ["club", "club", "nat"],
   ["club", "nat", "trophy"],
   ["club", "club", "trophy"],
   ["club", "club", "club"],
-  ["club", "club", "pos"],
-  ["club", "trophy", "pos"],
   ["trophy", "trophy", "club"],
   ["trophy", "trophy", "nat"],
   ["league", "trophy", "club"],
@@ -155,12 +154,9 @@ export const TEMPLATES = [
   ["league", "nat", "trophy"],
   ["league", "league", "nat"],
   ["league", "league", "club"],
-  ["league", "club", "pos"],
-  ["league", "nat", "pos"],
-  ["club", "nat", "pos"],
 ];
 // Şablon ağırlıkları: kulüp içeren şablonlar daha sık denenir (daha zor çözülürler, daha eğlencelidirler)
-const WEIGHTS = TEMPLATES.map(t => (1 + 2 * t.filter(x => x === "club").length) * (t.includes("pos") ? 0.3 : 1));
+const WEIGHTS = TEMPLATES.map(t => 1 + 2 * t.filter(x => x === "club").length);
 const WSUM = WEIGHTS.reduce((a, b) => a + b, 0);
 function pickWeighted(r) {
   let x = r() * WSUM;
@@ -249,7 +245,7 @@ export function generate(ds, seed = Date.now(), opts = {}) {
   const min = opts.minAnswers ?? lvl?.min ?? SETTINGS.minAnswersPerCell;
   const max = opts.maxAttempts ?? SETTINGS.maxGenAttempts;
   // Şablonu seçip onunla birkaç yüz kez değer dener: böylece zor çözülen (kulüplü) şablonlar
-  // da ağırlıklarına yakın sıklıkta çıkar, kolay çözülenler (lig + milliyet + mevki) baskın olmaz.
+  // da ağırlıklarına yakın sıklıkta çıkar, kolay çözülenler (lig + lig + milliyet) baskın olmaz.
   const perTpl = opts.perTemplate ?? 200;
   let tpl = null;
   for (let n = 0; n < max; n++) {

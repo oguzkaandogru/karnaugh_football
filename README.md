@@ -14,12 +14,12 @@
 
 ## Özellikler
 
-- **5 eksen türü:**
+- **4 eksen türü:**
   - **Kulüp (`club`):** `js/config.js` → `FEATURED_CLUBS` listesindeki 74 tanınmış kulüp (Türkçe kısa adlarıyla).
   - **Lig (`league`):** Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Süper Lig.
   - **Milliyet (`nat`):** Veri setinde yeterli oyuncu sayısına sahip milli takımlar/ülkeler.
   - **Kupa (`trophy`):** Şampiyonlar Ligi, UEFA Kupası / Avrupa Ligi, Konferans Ligi, Dünya Kupası, EURO, Copa América, Afrika Uluslar Kupası ve 6 ligin şampiyonlukları.
-  - **Mevki (`pos`):** Kaleci, Defans, Orta saha, Forvet.
+  - Mevki (`pos`) ekseni tahta üretiminden kaldırıldı (mevki verisi tartışmaya açık ve gerçek bir bilgi ölçmüyor); eski tahta kodları açılabilsin diye tanımı `js/engine.js` içinde duruyor.
 - **Çözülebilirlik garantisi:** Üretilen her tahtada 8 karenin tamamında en az 3 geçerli cevap (`SETTINGS.minAnswersPerCell`) bulunduğu doğrulanır; mantıksal çakışmalar (ör. kulüp ile kendi liginin aynı oyunda çıkması) engellenir.
 - **Zorluk:** Kolay / Normal / Zor. Seviye iki şeyi belirler: hangi kriterlerin çıkabileceği (`LEVEL_POOLS`, `js/config.js`) ve her karede en az kaç doğru cevap olacağı (`DIFFICULTY`, `js/engine.js`).
   - **Kolay:** yalnızca 21 büyük kulüp (Real Madrid, Barcelona, Man Utd, Bayern, Juventus, Galatasaray…), büyük kupalar (Şampiyonlar Ligi, Dünya Kupası, EURO, büyük lig şampiyonlukları…) ve futbolun 13 büyük ülkesi. Her karede en az 12 cevap, bunların en az 6’sı çok bilinen oyuncu (Wikipedia’da 30+ dilde sayfası olan).
