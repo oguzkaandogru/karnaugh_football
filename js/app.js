@@ -14,7 +14,7 @@ const DEV = new URLSearchParams(location.search).has("dev");
 const PROTO = 3;
 
 let ds = null;          // Dataset
-let G = null;           // { mode:"local"|"host"|"guest", inst, state, names:[a,b], me:0|1|null, link }
+let G = null;           // { mode:"local"|"daily"|"host"|"guest", inst, state, names:[a,b], me:0|1|null, link }
 let sel = null;         // seçili kare
 let acItems = [], acIdx = 0;
 let tickTimer = null, clockSkew = 0, resultTimer = null;
@@ -46,9 +46,10 @@ async function boot() {
   const d = new Date(ds.built);
   $("dataLine").textContent = `${ds.players.length.toLocaleString("tr-TR")} futbolcu · ${ds.clubs.length} kulüp · 1992–93'ten bugüne · veri tarihi ${d.toLocaleDateString("tr-TR")}`;
   restorePrefs();
-  $("dailyDate").textContent = new Date(today()).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
+  renderDailyHome();
   const q = new URLSearchParams(location.search);
   if (q.get("oda")) { $("joinCode").value = cleanCode(q.get("oda")); show("vHome"); return askNick("join"); }
+  if (q.has("gunluk")) { show("vHome"); return startDaily(); }
   if (q.get("g")) { show("vHome"); return openCode(q.get("g")); }
   show("vHome");
 }
@@ -114,8 +115,13 @@ function bindStatic() {
   $("btnPass").onclick = () => act({ t: "pass" });
   $("btnNew").onclick = newBoard;
   $("btnShareBoard").onclick = () => copy(location.origin + location.pathname + "?g=" + encodeURIComponent(G.state.code), "Tahta linki kopyalandı. Aynı kriterlerle başkaları da oynayabilir.");
-  $("btnLeave").onclick = () => { if (G?.mode !== "local" && G?.state.winner === null && !confirm("Oyundan çıkılsın mı?")) return; leave(); };
+  $("btnLeave").onclick = () => { if (G?.link && G.state.winner === null && !confirm("Oyundan çıkılsın mı?")) return; leave(); };
   $("btnAskClose").onclick = closeAsk;
+  $("btnDailyEnd").onclick = () => {
+    if (G.state.winner !== null) return showDailyResult();
+    if (confirm("Günün tahtası bitirilsin mi? Kalan tahminlerin yanar.")) act({ t: "giveup" });
+  };
+  $("btnDailyShare").onclick = shareDaily;
   $("btnRematch").onclick = rematch;
   $("btnResultClose").onclick = () => { $("dlgResult").close(); toast("Cevapları görmek için bir kareye dokun."); };
   for (const b of document.querySelectorAll("[data-open]")) b.onclick = () => $(b.dataset.open).showModal();
@@ -178,19 +184,67 @@ function startLocal(inst) {
   enterGame();
 }
 
-// Günün tahtası: data/daily.json'da o güne elle seçilmiş kod varsa o,
+// Günün tahtası: tek kişilik, günde bir kez. Tahta data/daily.json'da o güne elle seçilmiş kod varsa o,
 // yoksa tarihten türetilen tohumla herkes için aynı tahta.
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
+const dayLabel = d => new Date(d).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
+const loadJson = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const saveJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* yoksay */ } };
+const savedDaily = d => { const s = loadJson("kareas_daily"); return s?.date === d ? s : null; };
+
+function renderDailyHome() {
+  const d = today(), s = savedDaily(d), streak = E.liveStreak(loadJson("kareas_daily_stats"), d);
+  $("dailyDate").textContent = !s ? dayLabel(d) : s.winner !== null ? `${E.dailyFilled(s)}/8 · bitti` : `${E.dailyFilled(s)}/8 · devam et`;
+  $("dailyNote").textContent = "Tek kişilik, günde bir tahta." + (streak > 1 ? ` Serin: ${streak} gün.` : "");
+}
+
 async function startDaily() {
   const d = today();
+  const saved = savedDaily(d);
+  if (saved) {
+    try { return enterDaily(E.parseCode(ds, saved.code), saved); } catch { /* bozuk kayıt: baştan */ }
+  }
   let code = null;
   try { const r = await fetch("data/daily.json", { cache: "no-cache" }); if (r.ok) code = (await r.json())[d] || null; } catch { /* yoksa türet */ }
   let inst = null;
   if (code) { try { inst = E.parseCode(ds, code); } catch { inst = null; } }
   if (!inst) inst = E.generate(ds, +d.replaceAll("-", ""), { level: "normal" });
   if (!inst) return homeErr("Günün tahtası üretilemedi.");
-  startLocal(inst);
-  toast(`Günün tahtası · ${new Date(d).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}`, "ok");
+  enterDaily(inst, E.newDaily(E.serialize(inst), d));
+}
+function enterDaily(inst, state) {
+  stopNet();
+  G = { mode: "daily", inst, me: 0, names: ["Sen", ""], state };
+  history.replaceState(null, "", location.pathname);
+  enterGame();
+  if (state.winner !== null) showDailyResult();
+}
+function dailyAct(a) {
+  const r = E.applyDaily(ds, G.inst, G.state, a);
+  if (r.error) return toast(r.error, "err");
+  const prev = G.state;
+  G.state = r.state;
+  saveJson("kareas_daily", G.state);
+  if (G.state.winner !== null) saveJson("kareas_daily_stats", E.dailyStats(loadJson("kareas_daily_stats"), G.state.date, E.dailyFilled(G.state)));
+  closeAsk();
+  render(prev);
+}
+function showDailyResult() {
+  const s = G.state, n = E.dailyFilled(s), st = loadJson("kareas_daily_stats") || {};
+  $("dayBadge").textContent = n;
+  $("dayTitle").textContent = n === 8 ? "Tahtayı tamamladın!" : `8 karenin ${n} tanesini doldurdun`;
+  $("daySub").textContent = `${dayLabel(s.date)} · ${E.DAILY_GUESSES - s.left} tahmin`;
+  $("dayGrid").innerHTML = s.board.map(v => `<i class="${v ? "ok" : ""}"></i>`).join("");
+  $("dayStreak").textContent = E.liveStreak(st, today());
+  $("dayBest").textContent = st.best || 0;
+  $("dayPlayed").textContent = st.played || 0;
+  if (!$("dlgDaily").open) $("dlgDaily").showModal();
+}
+function shareDaily() {
+  const s = G.state, url = location.origin + location.pathname + "?gunluk";
+  const text = E.dailyShare(s, `${BRAND.name} · ${dayLabel(s.date)}`, E.liveStreak(loadJson("kareas_daily_stats"), s.date)) + "\n" + url;
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) navigator.share({ text }).catch(() => {});
+  else copy(text, "Sonuç kopyalandı.");
 }
 
 function openCode(code) {
@@ -460,6 +514,7 @@ function leave(silent) {
   $("offerBar").hidden = true;
   history.replaceState(null, "", location.pathname);
   if ($("dlgResult").open) $("dlgResult").close();
+  renderDailyHome();
   show("vHome");
   if (silent !== true) homeErr("");
 }
@@ -473,6 +528,7 @@ function myTurn() { return G && G.state.winner === null && (G.mode === "local" |
 
 function act(a) {
   if (!G || G.state.winner !== null) return;
+  if (G.mode === "daily") return dailyAct(a);
   if (!myTurn()) return toast("Sıra rakibinde.");
   const side = G.mode === "local" ? G.state.turn : G.me;
   if (G.mode === "guest") return guestAct({ ...a, s: side });
@@ -513,7 +569,11 @@ function commit(state) {
 // ---------- Çizim ----------
 function enterGame() {
   show("vGame");
-  $("btnNew").hidden = false;
+  const daily = G.mode === "daily";
+  document.body.dataset.mode = G.mode;
+  for (const id of ["btnNew", "btnPass", "btnDraw", "btnShareBoard"]) $(id).hidden = daily;
+  $("btnDailyEnd").hidden = !daily;
+  $("dailyRule").hidden = !daily;
   $("devPanel").hidden = !DEV;
   $("feed").innerHTML = "";
   buildBoard();
@@ -577,6 +637,14 @@ function render(prev) {
   const who = s.winner === null ? (G.mode === "local" ? `Sıra: ${G.names[s.turn]}` : (s.turn === G.me ? "Sıra sende" : `Sıra: ${G.names[s.turn]}`)) : (s.winner === "draw" ? "Berabere" : `${G.names[s.winner]} kazandı`);
   $("turnText").textContent = who;
   document.body.dataset.turn = s.turn;
+  if (G.mode === "daily") {
+    $("side0").querySelector(".nm").textContent = "Dolu kare";
+    $("side0").querySelector(".sc").textContent = `${E.dailyFilled(s)}/8`;
+    $("side1").querySelector(".nm").textContent = "Kalan tahmin";
+    $("side1").querySelector(".sc").textContent = s.left;
+    $("turnText").textContent = dayLabel(s.date);
+    $("btnDailyEnd").textContent = s.winner === null ? "Bitir" : "Sonucum";
+  }
 
   // Kareler
   const threatsMine = s.winner === null ? E.threats(s, 1 - s.turn) : [];
@@ -601,7 +669,7 @@ function render(prev) {
   // Olay akışı
   if (s.last && (!prev || prev.moves !== s.moves)) feed(s.last);
   // Sonuç
-  if (s.winner !== null && prev && prev.winner === null) { clearTimeout(resultTimer); resultTimer = setTimeout(() => { if (G?.state?.winner !== null) showResult(); }, s.winner === "draw" ? 650 : 2600); }
+  if (s.winner !== null && prev && prev.winner === null) { clearTimeout(resultTimer); resultTimer = setTimeout(() => { if (!G || G.state.winner === null) return; if (G.mode === "daily") showDailyResult(); else showResult(); }, s.winner === "draw" || s.winner === "done" ? 900 : 2600); }
   if (s.winner === null && $("dlgResult").open) $("dlgResult").close();
   $("btnPass").disabled = !myTurn();
   renderOffer();
@@ -626,6 +694,11 @@ function feed(ev) {
   else if (ev.kind === "pass") t = `<b class="c${ev.s}">${esc(nm)}</b> pas geçti.`;
   else if (ev.kind === "draw") t = `Taraflar beraberlikte anlaştı.`;
   else if (ev.kind === "timeout") t = `<b class="c${ev.s}">${esc(nm)}</b> süresini doldurdu.`;
+  if (G.mode === "daily") {
+    if (ev.kind === "claim") t = `${cellTag(ev.cell)} <b>${esc(p)}</b> doğru.`;
+    else if (ev.kind === "miss") t = `${cellTag(ev.cell)} ${esc(p)} ${REASON[ev.reason] || "geçersiz"}.`;
+    else return;
+  }
   if (!t) return;
   const li = document.createElement("li");
   li.innerHTML = t;
@@ -682,13 +755,14 @@ function pickCell(i) {
   if (G.state.winner !== null) return reveal(i);
   if (!myTurn()) return toast("Sıra rakibinde.");
   const v = G.state.board[i];
+  if (v && G.mode === "daily") return toast("Bu kareyi doldurdun.");
   const side = G.mode === "local" ? G.state.turn : G.me;
   if (v && v.s === side) return toast("Bu kare zaten senin.");
   if (v && !G.state.opts.steal) return toast("Çalma kapalı.");
   sel = i;
   const crit = E.describeCell(ds, G.inst, i);
   $("askCrit").innerHTML = crit.map(c => `<li>${esc(c)}</li>`).join("");
-  $("askHint").textContent = v ? `Çalma: bu karede kullanılmış ${G.state.used[i].length} isim dışında biri gerekiyor.` : "Listeden seç ya da Enter'a bas. Yanlış cevapta sıra rakibe geçer.";
+  $("askHint").textContent = v ? `Çalma: bu karede kullanılmış ${G.state.used[i].length} isim dışında biri gerekiyor.` : G.mode === "daily" ? "Listeden seç ya da Enter'a bas. Her tahmin bir hak götürür." : "Listeden seç ya da Enter'a bas. Yanlış cevapta sıra rakibe geçer.";
   $("ask").hidden = false;
   $("ask").classList.toggle("steal", !!v);
   $("guess").value = ""; renderAc("");

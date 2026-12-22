@@ -426,6 +426,67 @@ export function agreeDraw(state, now = Date.now()) {
   return { state: st };
 }
 
+// ---------- Günün tahtası (tek kişilik) ----------
+// Rakip ve sıra yok: 8 kareyi sınırlı tahminle doldur. Her futbolcu bir kez kullanılır.
+// Bitince winner "done" olur (hepsi doldu, hak bitti ya da oyuncu bıraktı).
+export const DAILY_GUESSES = 12;
+export function newDaily(code, date) {
+  const st = newState(code, { steal: false, unique: true, timer: 0 });
+  return { ...st, date, left: DAILY_GUESSES, wrong: Array.from({ length: CELLS }, () => []) };
+}
+export const dailyFilled = st => st.board.filter(Boolean).length;
+
+// Eylemler: {t:"guess", cell, p} | {t:"giveup"}. {error} dönen tahmin hak götürmez.
+export function applyDaily(ds, inst, state, a) {
+  if (state.winner !== null) return { state, error: "Günün tahtası bitti." };
+  const st = clone(state);
+  if (a.t === "giveup") {
+    st.winner = "done"; st.moves++; st.last = { kind: "giveup", s: 0 };
+    return { state: st };
+  }
+  if (a.t !== "guess") return { state, error: "Bilinmeyen eylem." };
+  const i = a.cell;
+  if (!Number.isInteger(i) || i < 0 || i >= CELLS) return { state, error: "Geçersiz kare." };
+  if (st.board[i]) return { state, error: "Bu kareyi doldurdun." };
+  const pl = ds.byId.get(a.p);
+  if (!pl) return { state, error: "Oyuncu bulunamadı." };
+  if (st.global.includes(pl.i)) return { state, error: "Bu futbolcuyu zaten kullandın." };
+  if (st.wrong[i].includes(pl.i)) return { state, error: "Bu ismi bu karede denedin." };
+
+  st.left--; st.moves++;
+  if (cellPlayers(ds, inst, i).some(p => p.i === pl.i)) {
+    st.board[i] = { s: 0, p: pl.i, st: false };
+    st.used[i].push(pl.i); st.global.push(pl.i);
+    st.last = { kind: "claim", s: 0, cell: i, p: pl.i };
+  } else {
+    st.wrong[i].push(pl.i);
+    st.last = { kind: "miss", s: 0, cell: i, p: pl.i, reason: "nofit" };
+  }
+  if (st.left <= 0 || st.board.every(Boolean)) st.winner = "done";
+  return { state: st };
+}
+
+// Seri: arka arkaya bitirilen günler. Aynı gün ikinci kez sayılmaz.
+const dayBefore = d => new Date(Date.parse(d + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
+export function dailyStats(stats, date, filled) {
+  const s = { last: null, streak: 0, best: 0, played: 0, perfect: 0, ...(stats || {}) };
+  if (s.last && s.last >= date) return s;
+  s.streak = s.last === dayBefore(date) ? s.streak + 1 : 1;
+  s.best = Math.max(s.best, s.streak);
+  s.played++; if (filled === CELLS) s.perfect++;
+  s.last = date;
+  return s;
+}
+// Bugün itibarıyla geçerli seri (dün ya da bugün oynanmadıysa sıfır)
+export const liveStreak = (s, date) => (s && (s.last === date || s.last === dayBefore(date)) ? s.streak : 0);
+
+// Paylaşılan sonuç: isim ve kriter vermez
+export function dailyShare(state, title, streak = 0) {
+  const row = r => state.board.slice(r * 4, r * 4 + 4).map(v => (v ? "🟩" : "⬛")).join("");
+  const tries = DAILY_GUESSES - state.left;
+  return `${title}\n${dailyFilled(state)}/${CELLS} · ${tries} tahmin${streak > 1 ? ` · ${streak} günlük seri` : ""}\n${row(0)}\n${row(1)}`;
+}
+
 // Bir tarafın 4'ten 3'ünü tuttuğu ve 4. karenin alınabilir olduğu gruplar ("kare tehdidi")
 export function threats(state, side) {
   const out = [];

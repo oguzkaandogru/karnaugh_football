@@ -66,6 +66,7 @@
         <h2>Oyna</h2>
         <button class="primary big" id="btnLocal">Aynı ekranda oyna</button>
         <button class="secondary big daily" id="btnDaily">Günün tahtası <small id="dailyDate"></small></button>
+        <p class="muted small dailyNote" id="dailyNote"></p>
         <button class="primary big alt" id="btnHost">Online oda kur</button>
         <form id="joinForm" class="joinRow">
           <input id="joinCode" placeholder="Davet kodu" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Davet kodu">
@@ -121,7 +122,10 @@
       <p class="muted small" id="askHint"></p>
     </div>
 
+    <p class="muted small" id="dailyRule" hidden>8 kareyi 12 tahminde doldur. Her futbolcuyu bir kez kullanabilirsin. Yeni tahta her gece 00.00'da.</p>
+
     <div class="actions">
+      <button class="secondary" id="btnDailyEnd" hidden>Bitir</button>
       <button class="secondary" id="btnPass">Pas geç</button>
       <button class="secondary" id="btnDraw">Beraberlik teklif et</button>
       <button class="secondary" id="btnNew">Yeni tahta</button>
@@ -150,6 +154,24 @@
     <button class="secondary" id="btnResultClose">Tahtaya bak</button>
   </div>
   <p class="muted small" id="resWait" hidden>Rakibin rövanşı onaylaması bekleniyor…</p>
+</dialog>
+
+<!-- Günün tahtası: sonuç -->
+<dialog id="dlgDaily" class="dlg">
+  <div class="resultBadge dayBadge" id="dayBadge"></div>
+  <h2 id="dayTitle"></h2>
+  <p class="muted" id="daySub"></p>
+  <div class="dayGrid" id="dayGrid" aria-hidden="true"></div>
+  <dl class="dayStats">
+    <div><dt>Seri</dt><dd id="dayStreak"></dd></div>
+    <div><dt>En iyi seri</dt><dd id="dayBest"></dd></div>
+    <div><dt>Oynanan</dt><dd id="dayPlayed"></dd></div>
+  </dl>
+  <div class="row center">
+    <button class="primary" id="btnDailyShare">Sonucu paylaş</button>
+    <button class="secondary" data-close>Cevaplara bak</button>
+  </div>
+  <p class="muted small">Cevaplar için tahtada bir kareye dokun. Yeni tahta her gece 00.00'da.</p>
 </dialog>
 
 <!-- Online: takma ad -->
@@ -195,6 +217,7 @@
     <li><b>Sıran geldiğinde bir kare seç</b> ve üç şartı birden sağlayan bir futbolcu yaz. Doğruysa kare senin olur. Yanlışsa sıra rakibe geçer.</li>
     <li><b>Kazanmak için dörtlü bir grup kur:</b> tam bir satır ya da 2×2'lik bir blok. Tahtanın sol ve sağ kenarı birbirine bağlıdır, bu yüzden 1. ve 4. sütun da bir blok oluşturur. Toplam 6 kazanma yolu var.</li>
     <li><b>Kare çalma:</b> Rakibin karesini, aynı şartları sağlayan ve o karede daha önce kullanılmamış bir isimle alabilirsin.</li>
+    <li><b>Günün tahtası</b> tek kişiliktir: rakip yok, 8 kareyi 12 tahminde doldurmaya çalışırsın. Herkese aynı tahta gelir ve günde bir kez oynanır.</li>
     <li><b>Berabere:</b> tahta dolduğunda hiçbir karede kullanılmamış geçerli isim kalmazsa.</li>
   </ol>
   <p class="muted small">Neden bu düzen? Sütunlar Gray kodu sırasında (00, 01, 11, 10): yan yana iki sütun tek bir şartta ayrışır. Bu, mantık devrelerindeki Karnaugh haritasının düzenidir.</p>

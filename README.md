@@ -26,7 +26,7 @@
   - **Normal:** 74 öne çıkan kulüp, Konferans Ligi dışındaki kupalar, en kalabalık 40 ülke. Her karede en az 8 cevap, en az 4’ü bilinen oyuncu (20+ dil).
   - **Zor:** 1993’ten beri en az 12 üst lig sezonu olan 129 kulüp, tüm kupalar ve ülkeler. Her karede en az 5 cevap.
   - Tahta üretimi önce bir şablon seçip onunla yüzlerce değer dener; böylece eşik yükselse de kulüplü tahtalar kaybolmaz.
-- **Günün tahtası:** Herkese aynı tahta (İstanbul saatine göre tarih tohumu). Belirli bir gün için elle seçmek isterseniz `data/daily.json` içine `{"2026-12-24": "tahta kodu"}` yazın.
+- **Günün tahtası (tek kişilik):** Herkese aynı tahta (İstanbul saatine göre tarih tohumu, Normal seviye). 8 kare 12 tahminde (`DAILY_GUESSES`) doldurulur, her futbolcu bir kez kullanılır, günde bir kez oynanır. İlerleme ve seri tarayıcıda (`localStorage`) saklanır; sonuç isim vermeden paylaşılır. Doğrudan link: `?gunluk`. Belirli bir gün için elle seçmek isterseniz `data/daily.json` içine `{"2026-12-24": "tahta kodu"}` yazın.
 - **Oyun sonu:** Bir kareye dokununca o karenin en bilinen doğru cevapları listelenir.
 - **Yerel ve online oyun:** Aynı ekranda iki kişi veya 5 karakterli davet kodu / `?oda=KOD` bağlantısıyla uzaktan oynanabilir. Online oyunda takma ad seçilir; yeni tahta, rövanş ve beraberlik iki tarafın onayıyla olur (Firebase Realtime Database üzerinden, her ağda; isteğe bağlı WebRTC/PeerJS — ayrıntılar için [docs/ONLINE.md](docs/ONLINE.md)).
 - **Tahta paylaşımı:** `?g=KOD` parametresiyle aynı kriter seti paylaşılabilir veya ana ekrandan açılabilir (kod biçimi: `tip:d1+d2.tip:d1+d2.tip:d1+d2`, ör. `club:Q8682+Q7156.trophy:ucl+wc.nat:Q142+Q155`).

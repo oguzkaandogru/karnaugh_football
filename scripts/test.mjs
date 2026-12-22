@@ -180,6 +180,44 @@ if (fs.existsSync(real)) {
     assert.ok(E.DIFFICULTY.kolay.min > E.DIFFICULTY.normal.min && E.DIFFICULTY.normal.min > E.DIFFICULTY.zor.min);
     assert.ok(R.levelPools("kolay").club.length < R.levelPools("normal").club.length && R.levelPools("normal").club.length < R.levelPools("zor").club.length);
   });
+  test("günün tahtası: hak, tekrar, bitiş ve paylaşım", () => {
+    const inst = E.generate(R, 20261222, { level: "normal" });
+    let st = E.newDaily(E.serialize(inst), "2026-12-22");
+    const go = a => { const r = E.applyDaily(R, inst, st, a); st = r.state; return r.error; };
+    const bad = R.players.find(p => !E.cellPlayers(R, inst, 0).includes(p));
+    assert.ok(!go({ t: "guess", cell: 0, p: bad.i })); assert.equal(st.left, 11);
+    assert.ok(go({ t: "guess", cell: 0, p: bad.i }), "aynı yanlış tekrar hak götürmemeli"); assert.equal(st.left, 11);
+    for (let i = 0; i < 8; i++) {
+      const p = E.cellPlayers(R, inst, i).find(x => !st.global.includes(x.i));
+      assert.ok(!go({ t: "guess", cell: i, p: p.i }));
+      if (i === 0) { assert.ok(go({ t: "guess", cell: 1, p: p.i }), "aynı futbolcu iki kez kullanılamaz"); assert.equal(st.left, 10); }
+    }
+    assert.equal(st.winner, "done"); assert.equal(st.left, 3); assert.equal(E.dailyFilled(st), 8);
+    assert.ok(go({ t: "giveup" }));
+    const sh = E.dailyShare(st, "Başlık", 3);
+    assert.equal(sh, "Başlık\n8/8 · 9 tahmin · 3 günlük seri\n🟩🟩🟩🟩\n🟩🟩🟩🟩");
+  });
+  test("günün tahtası: 12 yanlışta biter", () => {
+    const inst = E.generate(R, 20261222, { level: "normal" });
+    let st = E.newDaily(E.serialize(inst), "2026-12-22");
+    const ok = new Set(E.cellPlayers(R, inst, 0));
+    for (const p of R.players.filter(p => !ok.has(p)).slice(0, 12)) { assert.equal(st.winner, null); st = E.applyDaily(R, inst, st, { t: "guess", cell: 0, p: p.i }).state; }
+    assert.equal(st.winner, "done"); assert.equal(st.left, 0);
+  });
+  test("günün tahtası: 60 günün hepsi üretiliyor ve tek isimle bir kez doldurulabiliyor", () => {
+    for (let k = 0; k < 60; k++) {
+      const d = new Date(Date.UTC(2026, 11, 22 + k)).toISOString().slice(0, 10);
+      const inst = E.generate(R, +d.replaceAll("-", ""), { level: "normal" });
+      assert.ok(inst, d); assert.ok(Math.min(...E.cellCounts(R, inst)) >= 8, d);
+    }
+  });
+  test("seri: ardışık günler artar, atlanınca başa döner, aynı gün bir kez sayılır", () => {
+    let s = E.dailyStats(null, "2026-12-31", 8);
+    s = E.dailyStats(s, "2027-01-01", 5); assert.equal(s.streak, 2);
+    s = E.dailyStats(s, "2027-01-01", 5); assert.equal(s.played, 2);
+    assert.equal(E.liveStreak(s, "2027-01-02"), 2); assert.equal(E.liveStreak(s, "2027-01-03"), 0);
+    s = E.dailyStats(s, "2027-01-04", 8); assert.deepEqual([s.streak, s.best, s.played, s.perfect], [1, 2, 3, 2]);
+  });
   const sanity = [
     ["Q11571", "Cristiano Ronaldo", p => p.t.includes("ucl") && p.l.includes("en") && p.l.includes("es") && p.l.includes("it")],
     ["Q1835", "Zinedine Zidane", p => p.t.includes("wc") && p.t.includes("ucl") && p.t.includes("euro")],
