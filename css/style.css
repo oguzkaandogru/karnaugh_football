@@ -208,6 +208,20 @@ main { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 0 clamp
 .offerBar::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); flex: none; animation: blink 1.2s ease-in-out infinite; }
 .offerBar span { flex: 1; }
 .resultBadge.offerBadge { background: var(--gold); }
+
+/* Günün tahtası (tek kişilik) */
+.dailyNote { margin: 0; text-align: center; }
+body[data-mode="daily"] .side .kit, body[data-mode="daily"] .side .tm { display: none; }
+body[data-mode="daily"] .side { grid-template-columns: 1fr auto; direction: ltr; }
+body[data-mode="daily"] .side .nm { grid-row: span 2; }
+body[data-mode="daily"] .side.on { border-color: var(--line); box-shadow: none; }
+.resultBadge.dayBadge { background: var(--pitch); }
+.dayGrid { display: grid; grid-template-columns: repeat(4, 34px); gap: 6px; justify-content: center; margin: 14px 0; }
+.dayGrid i { height: 26px; border-radius: 6px; background: var(--line); }
+.dayGrid i.ok { background: var(--pitch); }
+.dayStats { display: flex; justify-content: center; gap: 26px; margin: 0 0 18px; }
+.dayStats dt { font-size: 12.5px; color: var(--ink-3); }
+.dayStats dd { margin: 0; font: 700 22px var(--f-head); }
 .nickIn { width: 100%; text-align: center; font: 600 18px var(--f-head); margin: 4px 0 10px; }
 .nickPicks { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 12px; }
 .nickPicks button { padding: 4px 10px; font-size: 13px; border-radius: 20px; }
