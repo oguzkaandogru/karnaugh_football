@@ -196,7 +196,7 @@ export function cellPlayers(ds, inst, i) {
 }
 
 // İki eksen değerinin ortak oyuncu sayısı (önbellekli)
-function pairCount(ds, t1, v1, t2, v2) {
+export function pairCount(ds, t1, v1, t2, v2) {
   const key = t1 < t2 || (t1 === t2 && v1 < v2) ? `${t1}:${v1}|${t2}:${v2}` : `${t2}:${v2}|${t1}:${v1}`;
   (ds._pairs ||= new Map());
   let n = ds._pairs.get(key);
@@ -231,6 +231,7 @@ export const DIFFICULTY = {
   kolay: { min: 12, famous: 30, need: 6 },   // her karede ≥12 cevap, ≥6 tanesi çok bilinen
   normal: { min: 8, famous: 20, need: 4 },
   zor: { min: 5, famous: 0, need: 0 },
+  gunluk: { min: 7, famous: 30, need: 5 },  // günün tahtası: kolay havuzu + DAILY_TEMPLATES
 };
 function poolOf(ds, type, level) {
   const lp = level ? ds.levelPools(level) : null;
@@ -249,7 +250,7 @@ export function generate(ds, seed = Date.now(), opts = {}) {
   const perTpl = opts.perTemplate ?? 200;
   let tpl = null;
   for (let n = 0; n < max; n++) {
-    if (n % perTpl === 0) tpl = pickWeighted(r);
+    if (n % perTpl === 0) tpl = opts.templates ? pick(opts.templates, r) : pickWeighted(r);
     const inst = [];
     let ok = true;
     for (const type of tpl) {
@@ -268,7 +269,7 @@ export function generate(ds, seed = Date.now(), opts = {}) {
       if (a === b) { ok = false; break; }
       inst.push({ type, vals: [a, b] });
     }
-    if (!ok || conflicts(ds, inst)) continue;
+    if (!ok || conflicts(ds, inst) || (opts.accept && !opts.accept(inst))) continue;
     // Eksenleri karıştır (hangisinin satır olacağı rastgele)
     for (let k = inst.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [inst[k], inst[j]] = [inst[j], inst[k]]; }
     let feasible = true;
@@ -430,6 +431,25 @@ export function agreeDraw(state, now = Date.now()) {
 // Rakip ve sıra yok: 8 kareyi sınırlı tahminle doldur. Her futbolcu bir kez kullanılır.
 // Bitince winner "done" olur (hepsi doldu, hak bitti ya da oyuncu bıraktı).
 export const DAILY_GUESSES = 12;
+// Kesişim limiti: hiçbir kare iki kulüp ya da "kulüp + başka lig" birden istemez;
+// tek başına oynarken kulüp × kulüp kesişimi çok zor geliyor.
+export const DAILY_TEMPLATES = [
+  ["league", "nat", "trophy"],
+  ["club", "nat", "trophy"],
+  ["league", "league", "nat"],
+  ["trophy", "trophy", "nat"],
+  ["trophy", "trophy", "club"],
+];
+// "Inter × La Liga şampiyonu" da gizlice ikinci bir kulüp ister: kulüplü tahtada
+// lig şampiyonluğu yalnızca kulüplerin kendi ligininki olabilir.
+export function dailyFits(ds, inst) {
+  const vals = t => inst.filter(a => a.type === t).flatMap(a => a.vals), clubs = vals("club");
+  const lgs = clubs.map(q => "c_" + ds.clubByQ.get(q)?.lg);
+  return clubs.length <= 2 && vals("trophy").every(t => !t.startsWith("c_") || lgs.every(l => l === t));
+}
+// Takvimde (data/daily.json) olmayan günler için yedek üretim
+export const generateDaily = (ds, date) =>
+  generate(ds, +date.replaceAll("-", ""), { level: "gunluk", templates: DAILY_TEMPLATES, accept: inst => dailyFits(ds, inst) });
 export function newDaily(code, date) {
   const st = newState(code, { steal: false, unique: true, timer: 0 });
   return { ...st, date, left: DAILY_GUESSES, wrong: Array.from({ length: CELLS }, () => []) };

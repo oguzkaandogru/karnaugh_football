@@ -79,6 +79,7 @@ export const LEVEL_POOLS = {
   normal: { clubs: "featured", trophies: "all-but-uecl", natTop: 40 },
   zor: { clubs: "wide", trophies: "all", natTop: Infinity },
 };
+LEVEL_POOLS.gunluk = LEVEL_POOLS.kolay;   // günün tahtası (şablonları: engine.js DAILY_TEMPLATES)
 
 export const POSITIONS = {
   gk: { long: "Kaleci",    short: "Kaleci" },

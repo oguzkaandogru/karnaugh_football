@@ -180,6 +180,11 @@ if (fs.existsSync(real)) {
     assert.ok(E.DIFFICULTY.kolay.min > E.DIFFICULTY.normal.min && E.DIFFICULTY.normal.min > E.DIFFICULTY.zor.min);
     assert.ok(R.levelPools("kolay").club.length < R.levelPools("normal").club.length && R.levelPools("normal").club.length < R.levelPools("zor").club.length);
   });
+  const dailyOk = (d, inst) => {
+    assert.ok(inst, d);
+    assert.ok(inst.filter(a => a.type === "club").length <= 1 && E.dailyFits(R, inst), d + ": birden çok kulüp istiyor");
+    for (let i = 0; i < E.CELLS; i++) assert.ok(E.cellCount(R, inst, i) >= E.DIFFICULTY.gunluk.min && E.cellCount(R, inst, i, E.DIFFICULTY.gunluk.famous) >= E.DIFFICULTY.gunluk.need, d + " kare " + i);
+  };
   test("günün tahtası: hak, tekrar, bitiş ve paylaşım", () => {
     const inst = E.generate(R, 20261222, { level: "normal" });
     let st = E.newDaily(E.serialize(inst), "2026-12-22");
@@ -204,11 +209,20 @@ if (fs.existsSync(real)) {
     for (const p of R.players.filter(p => !ok.has(p)).slice(0, 12)) { assert.equal(st.winner, null); st = E.applyDaily(R, inst, st, { t: "guess", cell: 0, p: p.i }).state; }
     assert.equal(st.winner, "done"); assert.equal(st.left, 0);
   });
-  test("günün tahtası: 60 günün hepsi üretiliyor ve tek isimle bir kez doldurulabiliyor", () => {
+  test("günün tahtası: takvimde olmayan günler de kurallara uygun üretiliyor", () => {
     for (let k = 0; k < 60; k++) {
-      const d = new Date(Date.UTC(2026, 11, 22 + k)).toISOString().slice(0, 10);
-      const inst = E.generate(R, +d.replaceAll("-", ""), { level: "normal" });
-      assert.ok(inst, d); assert.ok(Math.min(...E.cellCounts(R, inst)) >= 8, d);
+      const d = new Date(Date.UTC(2028, 0, 1 + k)).toISOString().slice(0, 10);
+      dailyOk(d, E.generateDaily(R, d));
+    }
+  });
+  test("günün tahtası: takvimdeki her gün uygun, kare başına en çok bir kulüp, ardışık günler farklı", () => {
+    const cal = JSON.parse(fs.readFileSync(new URL("../data/daily.json", import.meta.url), "utf8"));
+    let prev = null;
+    for (const [d, code] of Object.entries(cal)) {
+      const inst = E.parseCode(R, code); dailyOk(d, inst);
+      const axes = inst.map(a => a.type + [...a.vals].sort().join("+"));
+      if (prev) assert.ok(axes.filter(x => prev.includes(x)).length < 2, d + ": dünkü tahtaya çok benziyor");
+      prev = axes;
     }
   });
   test("seri: ardışık günler artar, atlanınca başa döner, aynı gün bir kez sayılır", () => {
