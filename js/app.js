@@ -185,7 +185,7 @@ function startLocal(inst) {
 }
 
 // Günün tahtası: tek kişilik, günde bir kez. Tahta data/daily.json'da o güne elle seçilmiş kod varsa o,
-// yoksa tarihten türetilen tohumla herkes için aynı tahta.
+// yoksa tarihten türetilen tohumla herkes için aynı tahta (takvim: scripts/build-daily.mjs).
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
 const dayLabel = d => new Date(d).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
 const loadJson = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -208,7 +208,7 @@ async function startDaily() {
   try { const r = await fetch("data/daily.json", { cache: "no-cache" }); if (r.ok) code = (await r.json())[d] || null; } catch { /* yoksa türet */ }
   let inst = null;
   if (code) { try { inst = E.parseCode(ds, code); } catch { inst = null; } }
-  if (!inst) inst = E.generate(ds, +d.replaceAll("-", ""), { level: "normal" });
+  if (!inst) inst = E.generateDaily(ds, d);
   if (!inst) return homeErr("Günün tahtası üretilemedi.");
   enterDaily(inst, E.newDaily(E.serialize(inst), d));
 }
